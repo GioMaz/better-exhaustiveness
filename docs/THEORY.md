@@ -10,21 +10,24 @@ header-includes:
   - \usepackage{stmaryrd}
 ---
 
+<!-- \usepackage[notextcomp]{stix2} -->
+
 $$
 \gdef \pp#1{\llbracket #1 \rrbracket}
 \gdef \empty{\emptyset}
 $$
 
-### Gleam syntax (minimal)
+### MiniGleam syntax
 
 $$
 \begin{array}{rcl}
 s & \Coloneqq & e \mid \textit{let } x = e \mid \textit{assert } e \\
 e & \Coloneqq & C(e, \dots, e) \mid x \\
+& \mid & e == e \\
 & \mid & \textit{case } e \; \{ C(v, \dots, v) \mapsto e, \dots, C(v, \dots, v) \mapsto e \} \\
 & \mid & \{ s, \dots, s, e \} \\
 v & \Coloneqq & C(v, \dots, v) \\
-C & \Coloneqq & \{ \text{constructors that appear as literals} \}
+C & \Coloneqq & \{ \text{constructors that appear as literals} \} \cup \{ \textit{True}, \textit{False} \}
 \end{array}
 $$
 
@@ -64,4 +67,14 @@ $$
 \begin{aligned}
 \textit{assert}(\sigma, x == C(e_1, \dots, e_n)) & = \sigma[x \mapsto \{ C(v_1, \dots, v_n) \mid v_i \in \textit{eval}(\sigma, e_i)\}]
 \end{aligned}
+$$
+
+### MiniGleam + functions syntax
+
+$$
+\begin{array}{rcl}
+p & \Coloneqq & \textit{fn } f (x, \dots, x) \; e \\
+s & \Coloneqq & \dots \\
+e & \Coloneqq & \dots \\
+\end{array}
 $$
