@@ -17,6 +17,7 @@ $$
 \gdef \empty{\emptyset}
 $$
 
+
 ### MiniGleam syntax
 
 $$
@@ -55,6 +56,7 @@ $$
 \begin{aligned}
 \textit{eval}(\sigma, C(e_1, \dots, e_n)) & = \{ C(v_1, \dots, v_n) \mid v_i \in \textit{eval}(\sigma, e_i) \} \\
 \textit{eval}(\sigma, x) & = \sigma(x) \\
+\textit{eval}(\sigma, e_1 == e_2) & = \begin{cases} \textit{True} & \text{if } \textit{eval}(\sigma, e_1) = \textit{eval}(\sigma, e_2) = \{ C(v_1, \dots, v_n) \} \\ \textit{False} & \text{otherwise} \end{cases} \\
 \textit{eval}(\sigma, \textit{case } x \; \{ C_i(v_{ij}) \mapsto e_i \}) & = \bigcup_{i \in \{ 1, \dots, n \}} \begin{cases} \textit{eval}(\textit{assert}(\sigma, x == C_i(v_{ij})), e_i) & \text{if } C_i(v_{ij}) \in \textit{eval}(\sigma, x) \\ \empty & \text{otherwise} \end{cases} \\
 \textit{eval}(\sigma, \textit{case } e \; \{ C_i(v_{ij}) \mapsto e_i \}) & = \bigcup_{i \in \{ 1, \dots, n \}} \begin{cases} \textit{eval}(\sigma, e_i) & \text{if } C_i(v_{ij}) \in \textit{eval}(\sigma, e) \\ \empty & \text{otherwise} \end{cases} \\
 \textit{eval}(\sigma, \{ s_1, \dots, s_n, e \}) & = \textit{eval}(\_, e) \circ t(\_, s_n) \circ \dots \circ t(\_, s_2)(t(\sigma, s_1)) \\
@@ -65,16 +67,7 @@ $\boxed{\textit{assert} : \textit{State} \times e \to \textit{State}}$
 
 $$
 \begin{aligned}
-\textit{assert}(\sigma, x == C(e_1, \dots, e_n)) & = \sigma[x \mapsto \{ C(v_1, \dots, v_n) \mid v_i \in \textit{eval}(\sigma, e_i)\}]
+\textit{assert}(\sigma, x == C(e_1, \dots, e_n)) & = \sigma[x \mapsto \{ C(v_1, \dots, v_n) \mid v_i \in \textit{eval}(\sigma, e_i)\}] \\
+\textit{assert}(\sigma, e) & = \sigma
 \end{aligned}
-$$
-
-### MiniGleam + functions syntax
-
-$$
-\begin{array}{rcl}
-p & \Coloneqq & \textit{fn } f (x, \dots, x) \; e \\
-s & \Coloneqq & \dots \\
-e & \Coloneqq & \dots \\
-\end{array}
 $$
