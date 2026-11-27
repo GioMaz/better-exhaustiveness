@@ -95,9 +95,7 @@ $$
 \textit{eval}(\sigma, C(e_1, \dots, e_n)) & = \{ C(p_1, \dots, p_n) \mid p_i \in \textit{eval}(\sigma, e_i) \} \\
 \textit{eval}(\sigma, x) & = \sigma(x) \\
 \textit{eval}(\sigma, e_1 == e_2) & = \begin{cases} \{ \textit{True} \} & \text{if } \textit{eval}(\sigma, e_1) = \textit{eval}(\sigma, e_2) = \{ v \} \\ \{ \textit{False} \} & \text{if } \textit{eval}(\sigma, e_1) \sqcap \textit{eval}(\sigma, e_2) = \empty \\ \{ \textit{True}, \textit{False} \} & \text{otherwise} \end{cases} \\
-
 \textit{eval}(\sigma, \textit{case } e \; \{ p_i \mapsto e_i \}) & = \bigcup_{i \in \{ 1, \dots, n \}} \textit{branch}(\sigma, e, (\textit{eval}(\sigma, e) \setminus \{ p_1, \dots, p_{i-1} \}) \sqcap \{ p_i \}, p_i, e_i) \\
-
 \textit{eval}(\sigma, \{ s_1, \dots, s_n, e \}) & = \textit{eval}(\cdot, e) \circ t(\cdot, s_n) \circ \dots \circ t(\cdot, s_2)(t(\sigma, s_1)) \\
 \end{aligned}
 $$
