@@ -183,3 +183,6 @@ x|_i & = \{ \_ \} \\
 C(p_1, \dots, p_n)|_i & = \{ p_i \}
 \end{aligned}
 $$
+
+> - $(\textit{eval}(\sigma, e) \setminus \{ p_1, \dots, p_{i-1} \}) \sqcap p_i = \empty$ means the pattern is unreachable
+> - $(\textit{eval}(\sigma, e) \setminus \{ p_1, \dots, p_n \})$ means the case expression is exhaustive
