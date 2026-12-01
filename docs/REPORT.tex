@@ -129,6 +129,10 @@ We start by modeling the syntax of Gleam in the intraprocedural case:
 We assume there are no free variables, a case ruled out by Gleam's
 semantic analysis.
 
+Literals are nullary constructors, and lists are built from $\textit{Cons}$ and
+$\textit{Nil}$. We write $\textit{cons}(C)$ for the set of constructors of the
+type of $C$, which is infinite for integers and strings.
+
 We proceed by defining the semantics for pattern matching, along with a function
 for converting a pattern to an abstract pattern.
 
@@ -161,6 +165,9 @@ $$
 \end{aligned}
 $$
 
+An abstract value describes the values matching at least one of its patterns;
+$\emptyset$ denotes unreachable code. The join is set union.
+
 We proceed by defining some operations on abstract patterns:
 
 \begin{itemize}
@@ -168,8 +175,8 @@ We proceed by defining some operations on abstract patterns:
         that match $\pi$ but not $\rho$;
     \item intersection, where $\pi \sqcap \rho$ represents the set of patterns
         that match both $\pi$ and $\rho$; and
-    \item projection, where $\pi_i$ represents the set of patterns that match
-        the first argument of $\pi$.
+    \item projection, where $\pi|_i$ represents the set of patterns that match
+        the $i$-th argument of $\pi$.
 \end{itemize}
 
 \begin{minipage}{\textwidth}
@@ -184,6 +191,9 @@ C(\pi_1, \dots, \pi_n) \setminus C(\rho_1, \dots, \rho_n) & = \{ C(\pi_1, \dots,
 \end{aligned}
 $$
 \end{minipage}
+
+When $\textit{cons}(C)$ is infinite, the wildcard cannot be split, so we
+conservatively keep $\_$.
 
 \begin{minipage}{\textwidth}
 \textbf{Abstract pattern intersection} \hfill $\boxed{\sqcap : \pi \times \pi \to \textit{Val}}$
@@ -328,6 +338,10 @@ $$
 \end{aligned}
 $$
 \end{minipage}
+
+When the scrutinee is a variable $x$, binding $p_i \textit{ as } x$ refines $x$
+to $P$ inside the branch. If  $P \equiv \emptyset$ the branch is not reachable,
+therefore it should not contribute to the result.
 
 \begin{minipage}{\textwidth}
 \textbf{Binding} \hfill $\boxed{\textit{bind} : \textit{State} \times \textit{Val} \times p \to \textit{State}}$
