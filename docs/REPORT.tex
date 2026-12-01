@@ -237,6 +237,40 @@ Although we use $\sqcap$ as a symbol for representing intersection of abstract
 values this does not necessarily correspond to a greatest lower bound operator
 over the abstract domain.
 
+\section{Concrete Domain Definition}
+
+The concrete domain is defined as:
+
+$$
+\textit{CVal} = \mathcal P(v)
+$$
+
+\begin{minipage}{\textwidth}
+\textbf{Abstract pattern concretization} \hfill $\boxed{\gamma : \pi \to \textit{CVal}}$
+$$
+\gamma(\pi) = \{ v \mid \textit{matches}(v, \pi) \}
+$$
+\end{minipage}
+
+\begin{minipage}{\textwidth}
+\textbf{Abstract value concretization} \hfill $\boxed{\gamma : \textit{Val} \to \textit{CVal}}$
+$$
+\gamma(P) = \bigcup_{\pi \in P} \gamma(\pi)
+$$
+\end{minipage}
+
+\begin{minipage}{\textwidth}
+\textbf{Abstract value equivalence} \hfill $\boxed{\equiv : \textit{Val} \times \textit{Val}}$
+$$
+\dfrac{\gamma(P) = \gamma(Q)}{P \equiv Q}
+$$
+\end{minipage}
+
+We need this semantic notion of equivalence because the syntactic one may be too
+strict. Take for example the two abstract values $\{ \_ \}$ and
+$\{ \_, \textit{True} \}$. They match the same value even though they are
+syntactically different.
+
 \section{Abstract Interpretation Definition}
 
 Branching in Gleam happens only inside of expressions. Because of this,
@@ -275,6 +309,16 @@ $$
 $$
 \end{minipage}
 
+As anticipated before, control sensitivity happens in the equation for the
+case expression. There, we refine the patterns of $e$ to only contain patterns
+that couldn't have matched previously (by subtracting the previous patterns) and
+that could have matched the current pattern (by intersecting with it).
+
+Additionally, we try to perform abstract evaluation of the comparison operator.
+Two expressions are definitely the same if they abstractly evaluate to a
+concrete value singleton. Two expressions are definitely not the same if their
+intersection is the empty set. In any other case we cannot say anything.
+
 \begin{minipage}{\textwidth}
 \textbf{Branch abstract evaluation} \hfill $\boxed{\textit{branch} : \textit{State} \times e \times \textit{Val} \times p \times e \to \textit{Val}}$
 $$
@@ -302,9 +346,9 @@ $\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. The previous
 definitions allow us to check:
 
 \begin{itemize}
-    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}) \sqcap \{ \lfloor p_i \rfloor \} \ne \emptyset$
+    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}) \sqcap \{ \lfloor p_i \rfloor \} \not \equiv \emptyset$
         to determine whether the $i$-th branch is reachable;
-    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{n} \rfloor \}) = \emptyset$
+    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{n} \rfloor \}) \equiv \emptyset$
         to determine whether the case expression is exhaustive.
 \end{itemize}
 
