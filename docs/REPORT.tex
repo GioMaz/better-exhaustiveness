@@ -3,20 +3,19 @@
 \usepackage[margin=0.75in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
+\usepackage{mathtools}
+\usepackage{stix2}
 \usepackage{microtype}
 \usepackage{parskip}
-\usepackage{mathtools}
-\usepackage{stmaryrd}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usepackage{booktabs}
 \usepackage{listings}
 \usepackage[style=authoryear]{biblatex}
 \usepackage[hidelinks,pdfusetitle]{hyperref}
+\usepackage[nameinlink]{cleveref}
 
 \addbibresource{references.bib}
-
-\setcounter{secnumdepth}{0}
 
 \definecolor{gleampink}{HTML}{FFAFF3}
 \definecolor{gleamblue}{HTML}{A6F0FC}
@@ -101,7 +100,7 @@ domain of sets of patterns and uses control sensitivity in case expressions.
 The abstract domain has infinite height. However, currently, there is no need
 for it to be finite, as we never compute a fixpoint: Gleam has no loops, so the
 control-flow graph of a function body is acyclic, and each abstract state
-depends only on the states of the statement preceding it.
+depends only on the state of the statement preceding it.
 
 An analysis similar to ours is implemented by Catch
 \autocite{mitchell2008notallpatterns}, which verifies whole Haskell programs.
@@ -169,7 +168,7 @@ $$
 \end{aligned}
 $$
 
-\subsection{Abstract Domain Definition}
+\subsection{Abstract Domain Definition}\label{abstract-domain-definition}
 
 The abstract domain is defined as:
 
@@ -187,11 +186,11 @@ We proceed by defining some operations on abstract patterns:
 
 \begin{itemize}
     \item subtraction, where $\pi \setminus \rho$ represents the set of patterns
-        that match $\pi$ but not $\rho$;
+        that match values that match $\pi$ but not $\rho$;
     \item intersection, where $\pi \sqcap \rho$ represents the set of patterns
-        that match both $\pi$ and $\rho$; and
+        that match values that match both $\pi$ and $\rho$; and
     \item projection, where $\pi|_i$ represents the set of patterns that match
-        the $i$-th argument of $\pi$.
+        values that match the $i$-th argument of $\pi$.
 \end{itemize}
 
 \begin{minipage}{\textwidth}
@@ -297,15 +296,15 @@ strict. Take for example the two abstract values $\{ \_ \}$ and
 $\{ \_, \textit{True} \}$. They match the same value even though they are
 syntactically different.
 
-\subsection{Abstract Interpretation Definition}
+\subsection{Abstract Interpretation Definition}\label{abstract-interpretation-definition}
 
 Branching in Gleam happens only inside of expressions. Because of this,
 sequences of statements are linear. This gives us two advantages:
 
 \begin{itemize}
-    \item After a statement, we don't need to join information from multiple
+    \item after a statement, we don't need to join information from multiple
         predecessors, as there is always exactly one;
-    \item For control sensitivity, we don't need to inject \textit{assert}
+    \item for control sensitivity, we don't need to inject \textit{assert}
         statements. Instead, we can refine the abstract state directly in
         \textit{eval}.
 \end{itemize}
@@ -371,17 +370,118 @@ $$
 $$
 \end{minipage}
 
-Let's take a case expression:
-$\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. The previous
-definitions allow us to check:
+Let's take $\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. It holds that:
 
 \begin{itemize}
-    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}) \sqcap \{ \lfloor p_i \rfloor \} \not \equiv \emptyset$
-        to determine whether the $i$-th branch is reachable;
-    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{n} \rfloor \}) \equiv \emptyset$
-        to determine whether the case expression is exhaustive.
+    \item If
+        $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}) \sqcap \{ \lfloor p_i \rfloor \} \not \equiv \emptyset$,
+        then the $i$-th branch is reachable;
+    \item If
+        $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{n} \rfloor \}) \equiv \emptyset$,
+        then the case expression is exhaustive.
 \end{itemize}
 \endgroup
+
+\section{Abstract Interpretation Implementation}
+
+Our extension to the compiler takes place in two files, which are described in
+\Cref{abstract-domain-implementation,abstract-interpretation-implementation}.
+
+\subsection{Abstract Domain Implementation} \label{abstract-domain-implementation}
+
+Inside \texttt{exhaustiveness/abstract\_value.rs} we implement three structures:
+
+\begin{itemize}
+    \item \texttt{AbsPattern}: the abstract pattern $\pi$, with variants for
+        custom type constructors, tuples, lists, and integer, float and string
+        literals;
+    \item \texttt{AbstractValue}: the abstract value, implementing union,
+        $\sqcap$ and projection;
+    \item \texttt{Subtractor}: the subtraction operation.
+\end{itemize}
+
+\texttt{Subtractor} holds the type checker's \texttt{Environment}, since
+splitting a wildcard requires listing the constructors of its type, i.e.
+$\textit{cons}(C)$ in \Cref{abstract-domain-definition}. A wildcard is split
+only for custom types, tuples and lists; literals are treated as constructors
+of types with infinitely many constructors.
+
+Although the analysis computes no fixpoint, abstract values can still grow
+exponentially through the cartesian products in constructor evaluation and $\sqcap$. We therefore widen any result
+with more than 64 patterns: a union is widened to $\{ \_ \}$, while $P \sqcap Q$
+and $P \setminus Q$ are widened to $P$, which is sound since both are
+included in $P$.
+
+To make $\equiv$ more precise, abstract values are kept normalised: duplicate
+patterns are removed and any value containing $\_$ is reduced to $\{ \_ \}$,
+e.g.\ $\{ \_, \textit{True} \}$ becomes $\{ \_ \}$.
+
+Some Gleam patterns, such as string prefixes and bit arrays, have no
+corresponding abstract pattern. We therefore define two conversions:
+
+\begin{itemize}
+    \item \texttt{over\_approximation}: replaces them with $\_$, and is used
+        for $\sqcap$;
+    \item \texttt{under\_approximation}: fails on them, in which case nothing
+        is subtracted, and is used for $\setminus$.
+\end{itemize}
+
+\subsection{Abstract Interpretation Implementation} \label{abstract-interpretation-implementation}
+
+Inside \texttt{exhaustiveness/analysis.rs} we implement the analysis itself.
+
+The type checker compiles each case expression and \textit{let} into a decision
+tree, which detects missing and unreachable patterns. Instead of reporting
+missing patterns right away, we record them in a \texttt{DeferredChecks}
+structure, indexed by location. Once a function body has been typed,
+\texttt{analyse\_function\_body} walks it once and reports only the errors the
+analysis cannot rule out.
+
+The \texttt{Analyser} structure implements the functions of
+\Cref{abstract-interpretation-definition} as shown in \Cref{tab:analyser}.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Definition} & \textbf{Implementation} \\
+\midrule
+$t$ & \texttt{statement}, \texttt{refine\_with\_assert} \\
+$\textit{eval}$ & \texttt{eval} \\
+$\textit{eval}$ on blocks & \texttt{eval\_statements} \\
+$\textit{eval}$ on case expressions, $\textit{branch}$ & \texttt{case} \\
+$\textit{bind}$ & \texttt{bind} \\
+\bottomrule
+\end{tabular}
+\caption{Correspondence between the definition and \texttt{Analyser}.}
+\label{tab:analyser}
+\end{table}
+
+The state is a persistent hash map, so it can be cloned cheaply
+for each branch. Variables are keyed by their definition location, which
+avoids dealing with shadowing, and missing variables are $\{ \_ \}$.
+
+For each pattern $p_i$ of a case expression we compute the refined value with
+the over-approximation of $p_i$, and subtract the under-approximation of $p_i$,
+so that both operations remain sound. Then if the refined value is $\emptyset$
+but the decision tree considers the pattern reachable, we emit an unreachable
+pattern warning.
+
+To support all of Gleam, we deviate from the definition as follows:
+
+\begin{itemize}
+    \item we introduce tuples, which are semantically similar to unary produc
+        types with $n$ arguments;
+    \item we never subtract clauses with guards, as they might fail;
+    \item \texttt{panic} and \texttt{todo} evaluate to $\emptyset$; and
+    \item function calls, arithmetic and record accesses evaluate to $\{ \_ \}$;
+    \item anonymous functions are analysed with the state at their definition,
+        which is sound since variables are immutable.
+\end{itemize}
+
+Finally, code generation previously assumed that every case expression reaching
+it is exhaustive. Since this no longer holds, branches ruled out by the analysis
+now compile to a runtime panic.
 
 \clearpage
 \section{Project Structure}
