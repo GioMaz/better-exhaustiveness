@@ -172,8 +172,8 @@ We proceed by defining some operations on abstract patterns:
         the first argument of $\pi$.
 \end{itemize}
 
-\textbf{Abstract pattern subtraction} \hfill $\boxed{\setminus : \pi \times \pi \to \textit{Val}}$
-
+\begin{minipage}{\textwidth}
+\textbf{Abstract pattern subtractions} \hfill $\boxed{\setminus : \pi \times \pi \to \textit{Val}}$
 $$
 \begin{aligned}
 \pi \setminus \_ & = \emptyset \\
@@ -183,9 +183,10 @@ C(\pi_1, \dots, \pi_n) \setminus C(\rho_1, \dots, \rho_n) & = \{ C(\pi_1, \dots,
 \pi \setminus \rho & = \{ \pi \} & \text{otherwise} \\
 \end{aligned}
 $$
+\end{minipage}
 
+\begin{minipage}{\textwidth}
 \textbf{Abstract pattern intersection} \hfill $\boxed{\sqcap : \pi \times \pi \to \textit{Val}}$
-
 $$
 \begin{aligned}
 \pi \sqcap \_ & = \{ \pi \} \\
@@ -194,38 +195,43 @@ C(\pi_1, \dots, \pi_n) \sqcap C(\rho_1, \dots, \rho_n) & = \{ C(\theta_1, \dots,
 \pi \sqcap \rho & = \emptyset & \text{otherwise}
 \end{aligned}
 $$
+\end{minipage}
 
+\begin{minipage}{\textwidth}
 \textbf{Abstract pattern projection} \hfill $\boxed{\cdot |_i : \pi \to \textit{Val}}$
-
 $$
 \begin{aligned}
 \_|_i & = \{ \_ \} \\
 C(\pi_1, \dots, \pi_n)|_i & = \{ \pi_i \}
 \end{aligned}
 $$
+\end{minipage}
 
 We now lift the operations to abstract values.
 
+\begin{minipage}{\textwidth}
 \textbf{Abstract value subtraction} \hfill $\boxed{\setminus : \textit{Val} \times \textit{Val} \to \textit{Val}}$
-
 $$
 \begin{aligned}
 P \setminus \emptyset & = P \\
 P \setminus \{ \rho_1, \dots, \rho_n \} & = (\bigcup_{\pi \in P} \pi \setminus \rho_1) \setminus \{ \rho_2, \dots, \rho_n \}
 \end{aligned}
 $$
+\end{minipage}
 
+\begin{minipage}{\textwidth}
 \textbf{Abstract value intersection} \hfill $\boxed{\sqcap : \textit{Val} \times \textit{Val} \to \textit{Val}}$
-
 $$
 P \sqcap Q = \bigcup_{\pi \in P, \rho \in Q} \pi \sqcap \rho
 $$
+\end{minipage}
 
+\begin{minipage}{\textwidth}
 \textbf{Abstract value projection} \hfill $\boxed{\cdot |_i : \textit{Val} \to \textit{Val}}$
-
 $$
 P|_i = \bigcup_{\pi \in P} \pi|_i
 $$
+\end{minipage}
 
 Although we use $\sqcap$ as a symbol for representing intersection of abstract
 values this does not necessarily correspond to a greatest lower bound operator
@@ -244,8 +250,8 @@ sequences of statements are linear. This gives us two advantages:
         \textit{eval}.
 \end{itemize}
 
+\begin{minipage}{\textwidth}
 \textbf{Transfer function} \hfill $\boxed{t : \textit{State} \times s \to \textit{State}}$
-
 $$
 \begin{aligned}
 t(\sigma, \textit{let } x = e) & = \sigma[x \mapsto \textit{eval}(\sigma, e)] \\
@@ -254,9 +260,10 @@ t(\sigma, \textit{let assert } p = e) & = \textit{bind}(\sigma, \textit{eval}(\s
 t(\sigma, s) & = \sigma & \text{otherwise} \\
 \end{aligned}
 $$
+\end{minipage}
 
+\begin{minipage}{\textwidth}
 \textbf{Expression abstract evaluation} \hfill $\boxed{\textit{eval} : \textit{State} \times e \to \textit{Val}}$
-
 $$
 \begin{aligned}
 \textit{eval}(\sigma, C(e_1, \dots, e_n)) & = \{ C(\pi_1, \dots, \pi_n) \mid \pi_i \in \textit{eval}(\sigma, e_i) \} \\
@@ -266,19 +273,20 @@ $$
 \textit{eval}(\sigma, \{ s_1, \dots, s_n, e \}) & = \textit{eval}(\cdot, e) \circ t(\cdot, s_n) \circ \dots \circ t(\cdot, s_2)(t(\sigma, s_1)) \\
 \end{aligned}
 $$
+\end{minipage}
 
-
+\begin{minipage}{\textwidth}
 \textbf{Branch abstract evaluation} \hfill $\boxed{\textit{branch} : \textit{State} \times e \times \textit{Val} \times p \times e \to \textit{Val}}$
-
 $$
 \begin{aligned}
 \textit{branch}(\sigma, x, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i \textit{ as } x), e_i) & \text{if } P \not \equiv \emptyset \\ \emptyset & \text{otherwise} \end{cases} \\
 \textit{branch}(\sigma, e, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i), e_i) & \text{if } P \not \equiv \emptyset \\ \emptyset & \text{otherwise} \end{cases} & \text{otherwise}
 \end{aligned}
 $$
+\end{minipage}
 
+\begin{minipage}{\textwidth}
 \textbf{Binding} \hfill $\boxed{\textit{bind} : \textit{State} \times \textit{Val} \times p \to \textit{State}}$
-
 $$
 \begin{aligned}
 \textit{bind}(\sigma, P, \_) & = \sigma \\
@@ -287,6 +295,7 @@ $$
 \textit{bind}(\sigma, P, C(p_1, \dots, p_n)) & = \textit{bind}(\cdot, P|_n, p_n) \circ \dots \circ \textit{bind}(\cdot, P|_2, p_2)(\textit{bind}(\sigma, P|_1, p_1)) \\
 \end{aligned}
 $$
+\end{minipage}
 
 Let's take a case expression:
 $\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. The previous
