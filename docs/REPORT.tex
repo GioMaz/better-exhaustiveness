@@ -7,6 +7,7 @@
 \usepackage{parskip}
 \usepackage{mathtools}
 \usepackage{stmaryrd}
+\usepackage{xcolor}
 \usepackage{listings}
 \usepackage[style=authoryear]{biblatex}
 \usepackage[hidelinks,pdfusetitle]{hyperref}
@@ -15,8 +16,15 @@
 
 \setcounter{secnumdepth}{0}
 
+\definecolor{gleamkeyword}{HTML}{A626A4}
+\definecolor{gleamconstructor}{HTML}{C18401}
+\definecolor{gleamnumber}{HTML}{986801}
+\definecolor{gleamstring}{HTML}{50A14F}
+\definecolor{gleamcomment}{HTML}{A0A1A7}
+
 \lstdefinelanguage{Gleam}{
   morekeywords={fn,let,assert,case,type,pub,import,use,as,panic,todo,const},
+  morekeywords=[2]{True,False,Nil,Ok,Error},
   sensitive=true,
   morecomment=[l]{//},
   morestring=[b]",
@@ -24,7 +32,16 @@
 \lstset{
   language=Gleam,
   basicstyle=\ttfamily,
-  keywordstyle=\bfseries,
+  keywordstyle=\color{gleamkeyword},
+  keywordstyle=[2]\color{gleamconstructor},
+  stringstyle=\color{gleamstring},
+  commentstyle=\color{gleamcomment}\itshape,
+  literate=
+    {0}{{\textcolor{gleamnumber}{0}}}1 {1}{{\textcolor{gleamnumber}{1}}}1
+    {2}{{\textcolor{gleamnumber}{2}}}1 {3}{{\textcolor{gleamnumber}{3}}}1
+    {4}{{\textcolor{gleamnumber}{4}}}1 {5}{{\textcolor{gleamnumber}{5}}}1
+    {6}{{\textcolor{gleamnumber}{6}}}1 {7}{{\textcolor{gleamnumber}{7}}}1
+    {8}{{\textcolor{gleamnumber}{8}}}1 {9}{{\textcolor{gleamnumber}{9}}}1,
   columns=fullflexible,
   keepspaces=true,
 }
@@ -59,6 +76,7 @@ fn main() {
   }
   case a {
     [n] -> n
+    _ -> panic as "Unexpected"
   }
 }
 \end{lstlisting}
@@ -74,7 +92,7 @@ domain of sets of patterns and uses control sensitivity in case expressions.
 The abstract domain has infinite height. However, currently, there is no need
 for it to be finite, as we never compute a fixpoint: Gleam has no loops, so the
 control-flow graph of a function body is acyclic, and each abstract state
-depends only on the states of the statements preceding it.
+depends only on the states of the statement preceding it.
 
 An analysis similar to ours is implemented by Catch
 \autocite{mitchell2008notallpatterns}, which verifies whole Haskell programs.
@@ -127,12 +145,12 @@ $$
 \begin{aligned}
 \lfloor \_ \rfloor & = \_ \\
 \lfloor x \rfloor & = \_ \\
-\lfloor p \text{ as } x \rfloor & = \lfloor p \rfloor \\
+\lfloor p \textit{ as } x \rfloor & = \lfloor p \rfloor \\
 \lfloor C(p_1, \dots, p_n) \rfloor & = C(\lfloor p_1 \rfloor, \dots, \lfloor p_n \rfloor) \\
 \end{aligned}
 $$
 
-\section{Abstract domain definition}
+\section{Abstract Domain Definition}
 
 The abstract domain is defined as:
 
@@ -143,8 +161,16 @@ $$
 \end{aligned}
 $$
 
-We proceed by defining some operations on abstract patterns, namely subtraction,
-intersection, and projection:
+We proceed by defining some operations on abstract patterns:
+
+\begin{itemize}
+    \item subtraction, where $\pi \setminus \rho$ represents the set of patterns
+        that match $\pi$ but not $\rho$;
+    \item intersection, where $\pi \sqcap \rho$ represents the set of patterns
+        that match both $\pi$ and $\rho$; and
+    \item projection, where $\pi_i$ represents the set of patterns that match
+        the first argument of $\pi$.
+\end{itemize}
 
 \textbf{Abstract pattern subtraction} \hfill $\boxed{\setminus : \pi \times \pi \to \textit{Val}}$
 
@@ -164,7 +190,7 @@ $$
 \begin{aligned}
 \pi \sqcap \_ & = \{ \pi \} \\
 \_ \sqcap \pi & = \{ \pi \} \\
-C(\pi_1, \dots, \pi_n) \sqcap C(\rho_1, \dots, \rho_n) & = \{ C(\theta_1, \dots, \theta_n) \mid \theta_i \in \rho_i \sqcap \theta_i \} \\
+C(\pi_1, \dots, \pi_n) \sqcap C(\rho_1, \dots, \rho_n) & = \{ C(\theta_1, \dots, \theta_n) \mid \theta_i \in \pi_i \sqcap \rho_i \} \\
 \pi \sqcap \rho & = \emptyset & \text{otherwise}
 \end{aligned}
 $$
@@ -178,7 +204,7 @@ C(\pi_1, \dots, \pi_n)|_i & = \{ \pi_i \}
 \end{aligned}
 $$
 
-We lift the operations to abstract values:
+We now lift the operations to abstract values.
 
 \textbf{Abstract value subtraction} \hfill $\boxed{\setminus : \textit{Val} \times \textit{Val} \to \textit{Val}}$
 
@@ -205,18 +231,16 @@ Although we use $\sqcap$ as a symbol for representing intersection of abstract
 values this does not necessarily correspond to a greatest lower bound operator
 over the abstract domain.
 
-\section{Abstract interpretation definition}
+\section{Abstract Interpretation Definition}
 
-Banching in Gleam happens only inside the expression world. Because of this the
-shape of the control-flow graphs of Gleam function bodies is linear. This gives
-us several advantages:
+Branching in Gleam happens only inside of expressions. Because of this,
+sequences of statements are linear. This gives us two advantages:
 
 \begin{itemize}
-    \item We don't need to compute a fixpoint, as there are no cycles;
-    \item We don't need to join information from multiple the predecessors, as
-        there is always exactly one;
+    \item After a statement, we don't need to join information from multiple
+        predecessors, as there is always exactly one;
     \item For control sensitivity, we don't need to inject \textit{assert}
-        statements. Instead, we can modify the abstract state directly in
+        statements. Instead, we can refine the abstract state directly in
         \textit{eval}.
 \end{itemize}
 
@@ -231,13 +255,13 @@ t(\sigma, s) & = \sigma & \text{otherwise} \\
 \end{aligned}
 $$
 
-\textbf{Abstract evaluation} \hfill $\boxed{\textit{eval} : \textit{State} \times e \to \textit{Val}}$
+\textbf{Expression abstract evaluation} \hfill $\boxed{\textit{eval} : \textit{State} \times e \to \textit{Val}}$
 
 $$
 \begin{aligned}
 \textit{eval}(\sigma, C(e_1, \dots, e_n)) & = \{ C(\pi_1, \dots, \pi_n) \mid \pi_i \in \textit{eval}(\sigma, e_i) \} \\
 \textit{eval}(\sigma, x) & = \sigma(x) \\
-\textit{eval}(\sigma, e_1 == e_2) & = \begin{cases} \{ \textit{True} \} & \text{if } \textit{eval}(\sigma, e_1) \equiv \textit{eval}(\sigma, e_2) \equiv \{ v \} \\ \{ \textit{False} \} & \text{if } \textit{eval}(\sigma, e_1) \sqcap \textit{eval}(\sigma, e_2) \equiv \empty \\ \{ \textit{True}, \textit{False} \} & \text{otherwise} \end{cases} \\
+\textit{eval}(\sigma, e_1 == e_2) & = \begin{cases} \{ \textit{True} \} & \text{if } \textit{eval}(\sigma, e_1) \equiv \textit{eval}(\sigma, e_2) \equiv \{ v \} \\ \{ \textit{False} \} & \text{if } \textit{eval}(\sigma, e_1) \sqcap \textit{eval}(\sigma, e_2) \equiv \emptyset \\ \{ \textit{True}, \textit{False} \} & \text{otherwise} \end{cases} \\
 \textit{eval}(\sigma, \textit{case } e \; \{ p_i \mapsto e_i \}) & = \bigcup_{i \in \{ 1, \dots, n \}} \textit{branch}(\sigma, e, (\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}) \sqcap \{ \lfloor p_i \rfloor \}, p_i, e_i) \\
 \textit{eval}(\sigma, \{ s_1, \dots, s_n, e \}) & = \textit{eval}(\cdot, e) \circ t(\cdot, s_n) \circ \dots \circ t(\cdot, s_2)(t(\sigma, s_1)) \\
 \end{aligned}
@@ -248,8 +272,8 @@ $$
 
 $$
 \begin{aligned}
-\textit{branch}(\sigma, x, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i \textit{ as } x), e_i) & \text{if } P \not \equiv \empty \\ \empty & \text{otherwise} \end{cases} \\
-\textit{branch}(\sigma, e, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i), e_i) & \text{if } P \not \equiv \empty \\ \empty & \text{otherwise} \end{cases} & \text{otherwise}
+\textit{branch}(\sigma, x, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i \textit{ as } x), e_i) & \text{if } P \not \equiv \emptyset \\ \emptyset & \text{otherwise} \end{cases} \\
+\textit{branch}(\sigma, e, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i), e_i) & \text{if } P \not \equiv \emptyset \\ \emptyset & \text{otherwise} \end{cases} & \text{otherwise}
 \end{aligned}
 $$
 
@@ -263,6 +287,17 @@ $$
 \textit{bind}(\sigma, P, C(p_1, \dots, p_n)) & = \textit{bind}(\cdot, P|_n, p_n) \circ \dots \circ \textit{bind}(\cdot, P|_2, p_2)(\textit{bind}(\sigma, P|_1, p_1)) \\
 \end{aligned}
 $$
+
+Let's take a case expression:
+$\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. The previous
+definitions allow us to check:
+
+\begin{itemize}
+    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}) \sqcap \{ \lfloor p_i \rfloor \} \ne \emptyset$
+        to determine whether the $i$-th branch is reachable;
+    \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{n} \rfloor \}) = \emptyset$
+        to determine whether the case expression is exhaustive.
+\end{itemize}
 
 \printbibliography[title=References]
 \end{document}
