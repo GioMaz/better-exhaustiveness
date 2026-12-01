@@ -1,4 +1,5 @@
 *.pdf
+docs/build/
 .DS_Store
 
 # BMad personal config (team config lives in _bmad/config.toml and _bmad/custom/config.toml)
