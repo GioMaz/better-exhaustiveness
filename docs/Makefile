@@ -1,13 +1,25 @@
 PANDOC=pandoc
+LATEXMK=latexmk
+BUILD=build
 
-REPORTS=$(patsubst %.md,%.pdf,$(wildcard *.md))
+MD_DOCS=PROPOSAL.md THEORY.md
+TEX_DOCS=REPORT.tex
+
+REPORTS=$(MD_DOCS:.md=.pdf) $(TEX_DOCS:.tex=.pdf)
 
 .PHONY: all clean
 
 all: $(REPORTS)
 
-%.pdf: %.md
+$(MD_DOCS:.md=.pdf): %.pdf: %.md
 	$(PANDOC) --citeproc $< -o $@
+
+# latexmk runs pdflatex and biber as many times as needed; auxiliary files
+# are kept in $(BUILD) so the docs directory stays clean.
+$(TEX_DOCS:.tex=.pdf): %.pdf: %.tex references.bib
+	$(LATEXMK) -pdf -interaction=nonstopmode -halt-on-error -outdir=$(BUILD) $<
+	cp $(BUILD)/$@ $@
 
 clean:
 	rm -f $(REPORTS)
+	rm -rf $(BUILD)

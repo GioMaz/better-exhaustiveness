@@ -1,0 +1,268 @@
+\documentclass{article}
+
+\usepackage[margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{parskip}
+\usepackage{mathtools}
+\usepackage{stmaryrd}
+\usepackage{listings}
+\usepackage[style=authoryear]{biblatex}
+\usepackage[hidelinks,pdfusetitle]{hyperref}
+
+\addbibresource{references.bib}
+
+\setcounter{secnumdepth}{0}
+
+\lstdefinelanguage{Gleam}{
+  morekeywords={fn,let,assert,case,type,pub,import,use,as,panic,todo,const},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+\lstset{
+  language=Gleam,
+  basicstyle=\ttfamily,
+  keywordstyle=\bfseries,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+\newcommand{\pp}[1]{\llbracket #1 \rrbracket}
+
+\title{Better Exhaustiveness}
+\author{Filippo Nardon, Giovanni Maria Zanchetta}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+\section{Introduction}\label{introduction}
+
+The Gleam language makes use of an \texttt{exhaustiveness} module, based
+on the algorithm described by \textcite{jacobs2021patternmatching}, to
+check that the patterns in a case expression are exhaustive. However, in
+many instances, the compiler is not able to infer that a specific
+pattern will never be matched, forcing the developer to include
+unreachable branches in their case expressions.
+
+Take the following example:
+
+\begin{lstlisting}
+fn main() {
+  let a = case foo() {
+    0 -> [0]
+    _ -> [1]
+  }
+  case a {
+    [n] -> n
+  }
+}
+\end{lstlisting}
+
+The possible values of the variable \texttt{a} are clearly either
+\texttt{[0]} or \texttt{[1]}. However, the compiler requires the
+user to handle all possible list shapes.
+
+We propose extending the Gleam compiler with intraprocedural forward abstract
+interpretation of function bodies. The analysis we define works on the abstract
+domain of sets of patterns and uses control sensitivity in case expressions.
+
+The abstract domain has infinite height. However, currently, there is no need
+for it to be finite, as we never compute a fixpoint: Gleam has no loops, so the
+control-flow graph of a function body is acyclic, and each abstract state
+depends only on the states of the statements preceding it.
+
+An analysis similar to ours is implemented by Catch
+\autocite{mitchell2008notallpatterns}, which verifies whole Haskell programs.
+Being interprocedural, it must compute a fixpoint over recursive functions, so
+its abstract domain of \emph{multipatterns} is finite: a multipattern describes
+the outermost constructor of a value and summarises all of its recursive fields
+with a single shared pattern. This limits precision; for instance, it cannot
+express that a list has at least two elements.
+
+GHC's coverage checker, proposed by \textcite{graf2020loweryourguards}, refines
+what is known about a value along each path of a match, including negative
+information such as ``\texttt{x} is not \texttt{Nothing}''. However, it
+deliberately forgoes semantic analysis of expressions, so it cannot track values
+flowing out of a case expression, as in the example above.
+
+\section{MiniGleam Syntax}\label{minigleam-syntax}
+
+We start by modeling the syntax of Gleam in the intraprocedural case:
+
+\[
+\begin{array}{rrcl}
+\text{Statements} & s & \Coloneqq & e \mid \textit{let } x = e \mid \textit{assert } e \mid \textit{let assert } p = e \\
+\text{Expressions} & e & \Coloneqq & C(e, \dots, e) \mid x \\
+& & \mid & e == e \\
+& & \mid & \textit{case } e \; \{ p \mapsto e, \dots, p \mapsto e \} \\
+& & \mid & \{ s, \dots, s, e \} \\
+\text{Patterns} & p & \Coloneqq & C(p, \dots, p) \mid x \mid p \textit{ as } x \mid \_ \\[10pt]
+\text{Abstract patterns} & \pi & \Coloneqq & C(\pi, \dots, \pi) \mid \_ \\
+\text{Values} & v & \Coloneqq & C(v, \dots, v) \\[10pt]
+\text{Constructors} & C & \Coloneqq & \{ \text{constructors that appear as literals} \} \cup \{ \textit{True}, \textit{False} \}
+\end{array}
+\]
+
+We assume there are no free variables, a case ruled out by Gleam's
+semantic analysis.
+
+We proceed by defining the semantics for pattern matching, along with a function
+for converting a pattern to an abstract pattern.
+
+\textbf{Pattern matching semantics}$ \hfill \boxed{\textit{matches} : v \times \pi}$
+
+\[
+\dfrac{}{\textit{matches}(v, \_)} \quad
+\dfrac{\textit{matches}(v_1, \pi_1) \quad \cdots \quad \textit{matches}(v_n, \pi_n)}{\textit{matches}(C(v_1, \dots, v_n), C(\pi_1, \dots, \pi_n))}
+\]
+
+\textbf{Pattern abstraction} \hfill $\boxed{\lfloor \cdot \rfloor : p \to \pi}$
+
+$$
+\begin{aligned}
+\lfloor \_ \rfloor & = \_ \\
+\lfloor x \rfloor & = \_ \\
+\lfloor p \text{ as } x \rfloor & = \lfloor p \rfloor \\
+\lfloor C(p_1, \dots, p_n) \rfloor & = C(\lfloor p_1 \rfloor, \dots, \lfloor p_n \rfloor) \\
+\end{aligned}
+$$
+
+\section{Abstract domain definition}
+
+The abstract domain is defined as:
+
+$$
+\begin{aligned}
+    \textit{Val} & = \mathcal P_{\textit{fin}}(\pi) \\
+    \textit{State} & = \textit{Var} \to \textit{Val} \\
+\end{aligned}
+$$
+
+We proceed by defining some operations on abstract patterns, namely subtraction,
+intersection, and projection:
+
+\textbf{Abstract pattern subtraction} \hfill $\boxed{\setminus : \pi \times \pi \to \textit{Val}}$
+
+$$
+\begin{aligned}
+\pi \setminus \_ & = \emptyset \\
+\_ \setminus C(\pi_1, \dots, \pi_n) & = \{ D(\_, \dots, \_) \mid D \in \textit{cons}(C) \land C \ne D \} \cup (C(\_, \dots, \_) \setminus C(\pi_1, \dots, \pi_n)) & \text{if } \textit{cons}(C) \text{ is finite} \\
+\_ \setminus C(\pi_1, \dots, \pi_n) & = \{ \_ \} & \text{otherwise} \\
+C(\pi_1, \dots, \pi_n) \setminus C(\rho_1, \dots, \rho_n) & = \{ C(\pi_1, \dots, \pi_{i-1}, \pi', \pi_{i+1}, \dots \pi_n) \mid i \in \{ 1, \dots, n \} \land \pi' \in \pi_i \setminus \rho_i \} \\
+\pi \setminus \rho & = \{ \pi \} & \text{otherwise} \\
+\end{aligned}
+$$
+
+\textbf{Abstract pattern intersection} \hfill $\boxed{\sqcap : \pi \times \pi \to \textit{Val}}$
+
+$$
+\begin{aligned}
+\pi \sqcap \_ & = \{ \pi \} \\
+\_ \sqcap \pi & = \{ \pi \} \\
+C(\pi_1, \dots, \pi_n) \sqcap C(\rho_1, \dots, \rho_n) & = \{ C(\theta_1, \dots, \theta_n) \mid \theta_i \in \rho_i \sqcap \theta_i \} \\
+\pi \sqcap \rho & = \emptyset & \text{otherwise}
+\end{aligned}
+$$
+
+\textbf{Abstract pattern projection} \hfill $\boxed{\cdot |_i : \pi \to \textit{Val}}$
+
+$$
+\begin{aligned}
+\_|_i & = \{ \_ \} \\
+C(\pi_1, \dots, \pi_n)|_i & = \{ \pi_i \}
+\end{aligned}
+$$
+
+We lift the operations to abstract values:
+
+\textbf{Abstract value subtraction} \hfill $\boxed{\setminus : \textit{Val} \times \textit{Val} \to \textit{Val}}$
+
+$$
+\begin{aligned}
+P \setminus \emptyset & = P \\
+P \setminus \{ \rho_1, \dots, \rho_n \} & = (\bigcup_{\pi \in P} \pi \setminus \rho_1) \setminus \{ \rho_2, \dots, \rho_n \}
+\end{aligned}
+$$
+
+\textbf{Abstract value intersection} \hfill $\boxed{\sqcap : \textit{Val} \times \textit{Val} \to \textit{Val}}$
+
+$$
+P \sqcap Q = \bigcup_{\pi \in P, \rho \in Q} \pi \sqcap \rho
+$$
+
+\textbf{Abstract value projection} \hfill $\boxed{\cdot |_i : \textit{Val} \to \textit{Val}}$
+
+$$
+P|_i = \bigcup_{\pi \in P} \pi|_i
+$$
+
+Although we use $\sqcap$ as a symbol for representing intersection of abstract
+values this does not necessarily correspond to a greatest lower bound operator
+over the abstract domain.
+
+\section{Abstract interpretation definition}
+
+Banching in Gleam happens only inside the expression world. Because of this the
+shape of the control-flow graphs of Gleam function bodies is linear. This gives
+us several advantages:
+
+\begin{itemize}
+    \item We don't need to compute a fixpoint, as there are no cycles;
+    \item We don't need to join information from multiple the predecessors, as
+        there is always exactly one;
+    \item For control sensitivity, we don't need to inject \textit{assert}
+        statements. Instead, we can modify the abstract state directly in
+        \textit{eval}.
+\end{itemize}
+
+\textbf{Transfer function} \hfill $\boxed{t : \textit{State} \times s \to \textit{State}}$
+
+$$
+\begin{aligned}
+t(\sigma, \textit{let } x = e) & = \sigma[x \mapsto \textit{eval}(\sigma, e)] \\
+t(\sigma, \textit{assert } x == e) & = \sigma[x \mapsto \sigma(x) \sqcap \textit{eval}(\sigma, e)] \\
+t(\sigma, \textit{let assert } p = e) & = \textit{bind}(\sigma, \textit{eval}(\sigma, e), p) \\
+t(\sigma, s) & = \sigma & \text{otherwise} \\
+\end{aligned}
+$$
+
+\textbf{Abstract evaluation} \hfill $\boxed{\textit{eval} : \textit{State} \times e \to \textit{Val}}$
+
+$$
+\begin{aligned}
+\textit{eval}(\sigma, C(e_1, \dots, e_n)) & = \{ C(\pi_1, \dots, \pi_n) \mid \pi_i \in \textit{eval}(\sigma, e_i) \} \\
+\textit{eval}(\sigma, x) & = \sigma(x) \\
+\textit{eval}(\sigma, e_1 == e_2) & = \begin{cases} \{ \textit{True} \} & \text{if } \textit{eval}(\sigma, e_1) \equiv \textit{eval}(\sigma, e_2) \equiv \{ v \} \\ \{ \textit{False} \} & \text{if } \textit{eval}(\sigma, e_1) \sqcap \textit{eval}(\sigma, e_2) \equiv \empty \\ \{ \textit{True}, \textit{False} \} & \text{otherwise} \end{cases} \\
+\textit{eval}(\sigma, \textit{case } e \; \{ p_i \mapsto e_i \}) & = \bigcup_{i \in \{ 1, \dots, n \}} \textit{branch}(\sigma, e, (\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}) \sqcap \{ \lfloor p_i \rfloor \}, p_i, e_i) \\
+\textit{eval}(\sigma, \{ s_1, \dots, s_n, e \}) & = \textit{eval}(\cdot, e) \circ t(\cdot, s_n) \circ \dots \circ t(\cdot, s_2)(t(\sigma, s_1)) \\
+\end{aligned}
+$$
+
+
+\textbf{Branch abstract evaluation} \hfill $\boxed{\textit{branch} : \textit{State} \times e \times \textit{Val} \times p \times e \to \textit{Val}}$
+
+$$
+\begin{aligned}
+\textit{branch}(\sigma, x, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i \textit{ as } x), e_i) & \text{if } P \not \equiv \empty \\ \empty & \text{otherwise} \end{cases} \\
+\textit{branch}(\sigma, e, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i), e_i) & \text{if } P \not \equiv \empty \\ \empty & \text{otherwise} \end{cases} & \text{otherwise}
+\end{aligned}
+$$
+
+\textbf{Binding} \hfill $\boxed{\textit{bind} : \textit{State} \times \textit{Val} \times p \to \textit{State}}$
+
+$$
+\begin{aligned}
+\textit{bind}(\sigma, P, \_) & = \sigma \\
+\textit{bind}(\sigma, P, x) & = \sigma[x \mapsto P] \\
+\textit{bind}(\sigma, P, p \textit{ as } x) & = \textit{bind}(\sigma[x \mapsto P], P, p) \\
+\textit{bind}(\sigma, P, C(p_1, \dots, p_n)) & = \textit{bind}(\cdot, P|_n, p_n) \circ \dots \circ \textit{bind}(\cdot, P|_2, p_2)(\textit{bind}(\sigma, P|_1, p_1)) \\
+\end{aligned}
+$$
+
+\printbibliography[title=References]
+\end{document}
