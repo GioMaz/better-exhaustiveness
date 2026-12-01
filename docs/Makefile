@@ -2,7 +2,7 @@ PANDOC=pandoc
 LATEXMK=latexmk
 BUILD=build
 
-MD_DOCS=PROPOSAL.md THEORY.md
+MD_DOCS=PROPOSAL.md
 TEX_DOCS=REPORT.tex
 
 REPORTS=$(MD_DOCS:.md=.pdf) $(TEX_DOCS:.tex=.pdf)
