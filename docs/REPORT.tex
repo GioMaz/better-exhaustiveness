@@ -8,6 +8,8 @@
 \usepackage{mathtools}
 \usepackage{stmaryrd}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{booktabs}
 \usepackage{listings}
 \usepackage[style=authoryear]{biblatex}
 \usepackage[hidelinks,pdfusetitle]{hyperref}
@@ -16,11 +18,17 @@
 
 \setcounter{secnumdepth}{0}
 
-\definecolor{gleamkeyword}{HTML}{A626A4}
-\definecolor{gleamconstructor}{HTML}{C18401}
-\definecolor{gleamnumber}{HTML}{986801}
-\definecolor{gleamstring}{HTML}{50A14F}
-\definecolor{gleamcomment}{HTML}{A0A1A7}
+\definecolor{gleampink}{HTML}{FFAFF3}
+\definecolor{gleamblue}{HTML}{A6F0FC}
+\definecolor{gleamaubergine}{HTML}{584355}
+\definecolor{gleamunderwater}{HTML}{292D3E}
+\definecolor{gleamcharcoal}{HTML}{2F2F2F}
+
+\colorlet{gleamkeyword}{gleampink!40!gleamaubergine}
+\colorlet{gleamconstructor}{gleampink!23!gleamaubergine}
+\colorlet{gleamnumber}{gleampink!23!gleamunderwater}
+\colorlet{gleamstring}{gleamblue!39!gleamunderwater}
+\colorlet{gleamcomment}{gleamcharcoal!65!white}
 
 \lstdefinelanguage{Gleam}{
   morekeywords={fn,let,assert,case,type,pub,import,use,as,panic,todo,const},
@@ -33,7 +41,7 @@
   language=Gleam,
   basicstyle=\ttfamily,
   keywordstyle=\color{gleamkeyword},
-  keywordstyle=[2]\color{gleamconstructor},
+  keywordstyle=[2]\color{gleamconstructor}\bfseries,
   stringstyle=\color{gleamstring},
   commentstyle=\color{gleamcomment}\itshape,
   literate=
@@ -57,6 +65,7 @@
 \maketitle
 \tableofcontents
 
+\clearpage
 \section{Introduction}\label{introduction}
 
 The Gleam language makes use of an \texttt{exhaustiveness} module, based
@@ -108,7 +117,13 @@ information such as ``\texttt{x} is not \texttt{Nothing}''. However, it
 deliberately forgoes semantic analysis of expressions, so it cannot track values
 flowing out of a case expression, as in the example above.
 
-\section{MiniGleam Syntax}\label{minigleam-syntax}
+\clearpage
+\section{Analysis}
+\begingroup
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\parskip}{3pt plus 1pt}
+\subsection{MiniGleam Syntax}\label{minigleam-syntax}
 
 We start by modeling the syntax of Gleam in the intraprocedural case:
 
@@ -154,7 +169,7 @@ $$
 \end{aligned}
 $$
 
-\section{Abstract Domain Definition}
+\subsection{Abstract Domain Definition}
 
 The abstract domain is defined as:
 
@@ -181,6 +196,7 @@ We proceed by defining some operations on abstract patterns:
 
 \begin{minipage}{\textwidth}
 \textbf{Abstract pattern subtractions} \hfill $\boxed{\setminus : \pi \times \pi \to \textit{Val}}$
+\small
 $$
 \begin{aligned}
 \pi \setminus \_ & = \emptyset \\
@@ -247,7 +263,7 @@ Although we use $\sqcap$ as a symbol for representing intersection of abstract
 values this does not necessarily correspond to a greatest lower bound operator
 over the abstract domain.
 
-\section{Concrete Domain Definition}
+\subsection{Concrete Domain Definition}
 
 The concrete domain is defined as:
 
@@ -281,7 +297,7 @@ strict. Take for example the two abstract values $\{ \_ \}$ and
 $\{ \_, \textit{True} \}$. They match the same value even though they are
 syntactically different.
 
-\section{Abstract Interpretation Definition}
+\subsection{Abstract Interpretation Definition}
 
 Branching in Gleam happens only inside of expressions. Because of this,
 sequences of statements are linear. This gives us two advantages:
@@ -365,6 +381,369 @@ definitions allow us to check:
     \item $(\textit{eval}(\sigma, e) \setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{n} \rfloor \}) \equiv \emptyset$
         to determine whether the case expression is exhaustive.
 \end{itemize}
+\endgroup
 
+\clearpage
+\section{Project Structure}
+
+\clearpage
+\section{Evaluation and Experimentation}
+\subsection{Dataset}
+
+We report results for 3,618 Gleam repository snapshots from GitHub with
+complete APR measurements.
+
+\subsection{Measuring pattern reduction}
+
+The baseline Gleam compiler already detects some unreachable patterns.
+We call a pattern \emph{newly unreachable} when our analysis flags it as
+unreachable and the baseline compiler misses it.
+
+We introduced a metric called Average Pattern Reduction (APR). For each
+case expression, we divide the number of newly unreachable alternatives
+by the original number of alternatives. We then average these percentages
+across the measured cases, including those with no candidates for removal.
+
+\begin{quote}
+\textbf{For example,} one project has a single case with two alternatives, one of
+which is newly unreachable. Its APR is 50\%. Another project has nine cases
+with no findings, so its APR is 0\%. Case-weighted APR is 5\% because we
+average 50\% and nine zeros across ten cases. Project-weighted APR is 25\%
+because we average 50\% and 0\% across the two projects.
+\end{quote}
+
+\subsection{Benchmark results}
+
+Of the 3,618 measured projects, \textbf{575 (15.9\%)} had at least one newly
+unreachable pattern. The benchmark recorded that 99 of those had findings
+in their own code, including 18 that also had findings in dependencies,
+while the remaining 476 had them only in dependencies. Across all projects
+we found 217 unique pinned locations in project-owned code and 49 in
+dependencies.
+
+\begin{figure}[htbp]
+  \centering
+  \vspace*{0.6\baselineskip}
+  \begin{tikzpicture}[
+    heading/.style={anchor=south west, inner sep=0pt, font=\small\bfseries,
+      text=gleamaubergine},
+    category/.style={anchor=east, font=\small},
+    bar label/.style={anchor=west, font=\footnotesize},
+    tick label/.style={anchor=north, font=\footnotesize},
+    bar/.style={fill=gleampink, draw=gleamaubergine, line width=0.3pt},
+    axis/.style={draw=gleamaubergine, line width=0.4pt},
+    grid/.style={draw=gleamaubergine!20, line width=0.3pt},
+  ]
+    \begin{scope}[x=0.009cm]
+      \node[heading] at (0,0.55) {(a) Affected projects};
+      \foreach \tick in {0,100,...,500} {
+        \draw[grid] (\tick,-1.85) -- (\tick,0.27);
+        \draw[axis] (\tick,-1.85) -- (\tick,-1.92);
+        \node[tick label] at (\tick,-1.92) {\tick};
+      }
+      \draw[axis] (0,0.27) -- (0,-1.85) -- (500,-1.85);
+      \foreach \position/\category/\value in {
+        0/Own code only/81,
+        -0.7/Dependencies only/476,
+        -1.4/Both/18%
+      } {
+        \node[category] at (0,\position) {\category};
+        \draw[bar] (0,{\position-0.15}) rectangle (\value,{\position+0.15});
+        \node[bar label] at (\value,\position) {\value};
+      }
+      \node[font=\small] at (250,-2.62) {Number of projects};
+    \end{scope}
+
+    \begin{scope}[xshift=8.5cm, x=0.018cm]
+      \node[heading] at (0,0.55) {(b) Unique pinned locations};
+      \foreach \tick in {0,50,...,250} {
+        \draw[grid] (\tick,-1.85) -- (\tick,0.27);
+        \draw[axis] (\tick,-1.85) -- (\tick,-1.92);
+        \node[tick label] at (\tick,-1.92) {\tick};
+      }
+      \draw[axis] (0,0.27) -- (0,-1.85) -- (250,-1.85);
+      \foreach \position/\category/\value in {
+        0/Project-owned code/217,
+        -0.7/Dependencies/49%
+      } {
+        \node[category] at (0,\position) {\category};
+        \draw[bar] (0,{\position-0.15}) rectangle (\value,{\position+0.15});
+        \node[bar label] at (\value,\position) {\value};
+      }
+      \node[font=\small] at (125,-2.62) {Number of locations};
+    \end{scope}
+  \end{tikzpicture}
+  \par\vspace*{0.6\baselineskip}
+\end{figure}
+
+Most case expressions stay the same. The analysis finds a pattern that
+can be removed in about one in 3,500 cases (716 of 2,503,800). When it
+does, it flags about a third of that case's alternatives for removal,
+on average (31.53\%).
+
+Case-weighted APR gives every case one vote. Project-weighted APR
+averages each project's APR, giving every project one vote. A project
+with thousands of cases has the same influence on that average as a
+small one. Either way, the overall reduction is below 0.01\%.
+
+Of the 3,618 projects, 3,252 had cases in both their own code and
+their dependencies. Another 88 had cases only in their own code, and
+278 had cases only in their dependencies. The project-owned average
+therefore uses 3,340 projects, the dependency average uses 3,530,
+and the overall average uses all 3,618.
+
+\begin{table}[htbp]
+  \centering
+  \label{tab:remote-apr-by-source}
+  \medskip
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Source & \shortstack[r]{Indexed\\cases} & \shortstack[r]{Indexed\\patterns}
+      & \shortstack[r]{Affected\\cases}
+      & \shortstack[r]{Newly unreachable\\patterns}
+      & \shortstack[r]{Case-weighted\\APR}
+      & \shortstack[r]{Project-weighted\\APR} \\
+    \midrule
+    Project-owned code & 305,578 & 924,506 & 199 & 217 & 0.02469\% & 0.03586\% \\
+    Dependencies & 2,198,222 & 7,432,006 & 517 & 517 & 0.00684\% & 0.00436\% \\
+    \midrule
+    All indexed code & 2,503,800 & 8,356,512 & 716 & 734 & 0.00902\% & 0.00627\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{samepage}
+The 734 occurrences of newly unreachable patterns were distributed across
+266 unique pinned locations. The width of each band shows how many
+pinned locations it represents.
+
+\begin{center}
+  \vspace*{0.6\baselineskip}
+  \begin{tikzpicture}[
+    x=0.96cm, y=0.016cm,
+    heading/.style={anchor=south west, inner sep=0pt, font=\small\bfseries,
+      text=gleamaubergine},
+    input/.style={anchor=east, font=\footnotesize, inner sep=2pt},
+    output/.style={anchor=west, font=\footnotesize, inner sep=2pt},
+  ]
+    % A band has the same width at both ends. Coordinates use one
+    % vertical unit per pinned location, so the two splits are conserved.
+    \newcommand{\SankeyBand}[6]{%
+      \pgfmathsetmacro{\bend}{0.45*(#2-#1)}
+      \fill[#6] (#1,#3)
+        .. controls ({#1+\bend},#3) and ({#2-\bend},#4) .. (#2,#4)
+        -- (#2,{#4-#5})
+        .. controls ({#2-\bend},{#4-#5}) and ({#1+\bend},{#3-#5})
+        .. (#1,{#3-#5}) -- cycle;
+    }
+
+    \SankeyBand{3.62}{13.10}{0}{-7}{199}{black!16}
+    \SankeyBand{3.62}{8.30}{-199}{-241}{18}{gleampink!65}
+    \SankeyBand{3.62}{8.30}{-238}{-259}{20}{gleampink}
+    \SankeyBand{3.62}{13.10}{-279}{-299}{29}{black!16}
+    \SankeyBand{8.44}{13.10}{-241}{-220}{1}{gleamaubergine}
+    \SankeyBand{8.44}{13.10}{-242}{-246}{37}{gleampink!55}
+
+    \fill[black!58] (3.48,0) rectangle (3.62,-217);
+    \fill[gleamaubergine] (3.48,-238) rectangle (3.62,-258);
+    \fill[black!58] (3.48,-279) rectangle (3.62,-308);
+    \fill[gleamaubergine] (8.30,-241) rectangle (8.44,-279);
+    \fill[black!58] (13.10,-7) rectangle (13.24,-206);
+    \fill[gleamaubergine] (13.10,-220) rectangle (13.24,-221);
+    \fill[gleampink!65!gleamaubergine] (13.10,-246) rectangle (13.24,-283);
+    \fill[black!58] (13.10,-299) rectangle (13.24,-328);
+
+    \node[heading] at (3.48,16) {266 pinned locations};
+    \node[heading] at (13.10,16) {229 distinct sites};
+    \node[input] at (3.40,-108.5)
+      {\shortstack[r]{\textbf{Project-owned code}\\217 occurrences, 217 locations}};
+    \node[input] at (3.40,-248)
+      {\shortstack[r]{\textbf{Mist dependency}\\475 occurrences, 20 locations}};
+    \node[input] at (3.40,-293.5)
+      {\shortstack[r]{\textbf{Other dependencies}\\42 occurrences, 29 locations}};
+    \node[above, font=\footnotesize\bfseries, text=gleamaubergine, inner sep=2pt]
+      at (8.37,-233) {38 copies of Mist's fallback};
+    \node[output] at (13.31,-106.5) {199 other project-owned sites};
+    \node[output] at (13.31,-220.5) {1 Mist fallback site};
+    \node[output, text=black!70] at (13.31,-264.5) {37 duplicate locations grouped};
+    \node[output] at (13.31,-313.5) {29 sites in other dependencies};
+  \end{tikzpicture}
+  \par\vspace*{0.6\baselineskip}
+\end{center}
+
+Mist accounted for 475 findings across 471 repositories, representing
+91.9\% of dependency findings and 64.7\% of all occurrences. A repository
+could contribute more than one occurrence if multiple checked packages
+used Mist. The same unreachable wildcard fallback in Mist's HTTP
+response handler appeared at 20 pinned dependency locations and in
+18 copies stored in project-owned code. Counting that fallback once
+reduced the total from 266 pinned locations to 229 distinct sites.
+\end{samepage}
+
+\subsection{Compiler timing}
+
+From all the projects with newly unreachable patterns we identified 580
+packages and calculated how many seconds the analysis check added and
+divided its check time by the baseline time. Each package was checked
+twice on the same source and dependencies, once with the baseline compiler
+and once with the analysis compiler.
+The median difference was +0.68 seconds corresponding to a 4.3\% increase.
+These measurements include dependency compilation. We used debug builds
+for the compilers, ran the baseline first, and ran multiple benchmark
+workers on the same server.
+
+\begin{table}[htbp]
+  \centering
+  \medskip
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Indexed cases per package & Packages & Median time difference (s)
+      & Median time ratio \\
+    \midrule
+    0--499 & 31 & \(+0.12\) & \(1.030\times\) \\
+    500--999 & 265 & \(+0.33\) & \(1.019\times\) \\
+    1,000 or more & 284 & \(+1.16\) & \(1.066\times\) \\
+    \midrule
+    All packages & 580 & \(+0.68\) & \(1.043\times\) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\clearpage
+\subsection{Examples of newly unreachable patterns}
+\label{sec:unreachable-examples}
+
+In these four benchmark examples, an earlier case expression narrows
+the values that can reach a later case. The excerpts show where that
+restriction comes from and which pattern it makes unreachable.
+
+\subsubsection{Glendix tracks a list element across matches}
+
+Glendix extracts a property type from a list of editor fields. The first
+arm handles every list whose second element is a \texttt{SelectField}.
+When the third arm binds that element as \texttt{second}, the analysis
+carries over the exclusion from the first arm. The inner case therefore
+covers every possible value of \texttt{second} with the four other field
+constructors.
+
+\begin{lstlisting}
+let prop_type = case fields {
+  [_, ui.SelectField(_, t), ..] -> t
+  [] | [_] -> "?"
+  [_, second, ..] ->
+    case second {
+      ui.SelectField(_, t) -> t  // Unreachable
+      ui.TextField(..) | ui.BoolField(..)
+      | ui.ReadOnlyField(..) | ui.ListField(..) -> "?"
+    }
+}
+\end{lstlisting}
+
+\subsubsection{Glimpse tracks the operator through two callbacks}
+
+Glimpse handles the pipe operator before typechecking the operands of
+ordinary binary expressions. The remaining branch typechecks each
+operand and uses \lstinline|use| with \texttt{result.try} to propagate
+errors. The analysis retains the exclusion of \texttt{glance.Pipe}
+inside both callbacks. The second pipe pattern appears 110 lines after
+the first, at the end of a case with 23 alternatives.
+
+\begin{lstlisting}
+case operator {
+  glance.Pipe -> pipe(environment, store, left, right)
+  _ -> {
+    use #(store, left_type) <- result.try(expression(environment, store, left))
+    use #(store, right_type) <- result.try(expression(
+      environment, store, right,
+    ))
+    case operator {
+      // Other operator alternatives omitted.
+      glance.Pipe -> pipe(environment, store, left, right)  // Unreachable
+    }
+  }
+}
+\end{lstlisting}
+
+\newpage
+\subsubsection{Arc rules out one alternative of an or-pattern}
+
+Arc evaluates a module's dependencies before running its body. If a
+dependency is still waiting for a top-level \texttt{await}, Arc
+propagates \texttt{Error(EvaluationPending(..))} without caching a
+failure. The following \texttt{Error(err)} arm handles failures and
+inspects the error again. The analysis carries the exclusion of
+\texttt{EvaluationPending} from the outer \texttt{Error} pattern into
+\texttt{err}. This rules out one alternative of an or-pattern whose
+\texttt{NotInBundle} alternative still handles missing dependencies.
+
+\begin{lstlisting}
+case dep_result {
+  Error(EvaluationPending(promise_data_ref: _) as err) -> #(state, Error(err))
+  Error(err) -> {
+    let #(heap, error_val) = case err {
+      EvaluationError(value: val) -> #(state.heap, val)
+      NotInBundle(..) | EvaluationPending(..) ->
+        // Only EvaluationPending(..) is unreachable.
+        // Error construction omitted.
+    }
+    // Failure caching omitted.
+  }
+  // Success arm omitted.
+}
+\end{lstlisting}
+
+\subsubsection{SQLode proves a list is nonempty across nested cases}
+
+SQLode falls back to token-based column inference when the list of
+tables extracted from a query's intermediate representation is empty.
+The remaining branch checks for embedded expressions, augments the
+catalog, and uses \texttt{result.try} to propagate any error before
+checking whether any columns were selected. When it matches
+\lstinline|ir_tables| again to pass the first table to
+\lstinline|resolve_select_columns|, the analysis still knows the list is
+nonempty. The redundant empty-list pattern appears 24 lines after the
+original empty-list arm.
+
+\begin{lstlisting}
+case ir_tables {
+  [] -> infer_columns_from_tokens(query_name, tokens, catalog)
+  _ -> {
+    // Embed check and catalog augmentation omitted.
+    case select_columns {
+      [] -> infer_columns_from_tokens(query_name, tokens, catalog)
+      _ ->
+        resolve_select_columns(
+          query_name, select_columns, augmented,
+          case ir_tables {
+            [first, ..] -> first
+            [] -> ""  // Unreachable
+          },
+          ir_tables, nullable_tables,
+        )
+    }
+  }
+}
+\end{lstlisting}
+
+\subsubsection{Validation of the four edits}
+
+We removed the flagged alternative in each example and checked the edited
+source with both compiler builds. The baseline reported missing patterns
+in all four shortened cases while the analysis compiler accepted them.
+With the edits, all four projects passed their \lstinline|gleam test|
+suites on the analysis compiler.
+
+\clearpage
+\subsection{Testing}
+
+\subsection{Running the Project on Custom Inputs}
+
+\clearpage
+\section{Reflection on AI Use}
+\subsection{Models Used and Tasks Delegated}
+\subsection{Validation of AI-Generated Code}
+\subsection{Frequency and Causes of Errors}
+
+\clearpage
 \printbibliography[title=References]
 \end{document}
