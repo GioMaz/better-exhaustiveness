@@ -1,0 +1,104 @@
+\documentclass[aspectratio=169]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{mathtools}
+\usepackage{microtype}
+\usepackage{tikz}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage[style=authoryear]{biblatex}
+
+\addbibresource{references.bib}
+
+% ---------------------------------------------------------------------------
+% Theme
+% ---------------------------------------------------------------------------
+
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamertemplate{itemize items}[circle]
+
+\definecolor{gleampink}{HTML}{FFAFF3}
+\definecolor{gleamblue}{HTML}{A6F0FC}
+\definecolor{gleamaubergine}{HTML}{584355}
+\definecolor{gleamunderwater}{HTML}{292D3E}
+\definecolor{gleamcharcoal}{HTML}{2F2F2F}
+
+\setbeamercolor{structure}{fg=gleamaubergine}
+\setbeamercolor{frametitle}{fg=gleamaubergine}
+\setbeamercolor{title}{fg=gleamaubergine}
+\setbeamercolor{normal text}{fg=gleamcharcoal}
+\setbeamercolor{alerted text}{fg=gleampink!60!gleamaubergine}
+\setbeamercolor{block title}{bg=gleampink!35, fg=gleamaubergine}
+\setbeamercolor{block body}{bg=gleampink!10}
+
+% ---------------------------------------------------------------------------
+% Gleam listings (kept in sync with report.tex)
+% ---------------------------------------------------------------------------
+
+\colorlet{gleamkeyword}{gleampink!40!gleamaubergine}
+\colorlet{gleamconstructor}{gleampink!23!gleamaubergine}
+\colorlet{gleamnumber}{gleampink!23!gleamunderwater}
+\colorlet{gleamstring}{gleamblue!39!gleamunderwater}
+\colorlet{gleamcomment}{gleamcharcoal!65!white}
+
+\lstdefinelanguage{Gleam}{
+  morekeywords={fn,let,assert,case,type,pub,import,use,as,panic,todo,const},
+  morekeywords=[2]{True,False,Nil,Ok,Error},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+\lstset{
+  language=Gleam,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{gleamkeyword},
+  keywordstyle=[2]\color{gleamconstructor}\bfseries,
+  stringstyle=\color{gleamstring},
+  commentstyle=\color{gleamcomment}\itshape,
+  literate=
+    {0}{{\textcolor{gleamnumber}{0}}}1 {1}{{\textcolor{gleamnumber}{1}}}1
+    {2}{{\textcolor{gleamnumber}{2}}}1 {3}{{\textcolor{gleamnumber}{3}}}1
+    {4}{{\textcolor{gleamnumber}{4}}}1 {5}{{\textcolor{gleamnumber}{5}}}1
+    {6}{{\textcolor{gleamnumber}{6}}}1 {7}{{\textcolor{gleamnumber}{7}}}1
+    {8}{{\textcolor{gleamnumber}{8}}}1 {9}{{\textcolor{gleamnumber}{9}}}1,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+\newcommand{\pp}[1]{\llbracket #1 \rrbracket}
+
+\title{Better Exhaustiveness}
+\author{Filippo Nardon, Giovanni Maria Zanchetta}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{Motivation}
+
+% Frames containing listings must be [fragile].
+\begin{frame}[fragile]{Motivation}
+  \begin{lstlisting}
+case x {
+  0 -> "zero"
+  _ -> "other"
+}
+  \end{lstlisting}
+\end{frame}
+
+\begin{frame}{References}
+  \printbibliography
+\end{frame}
+
+\end{document}

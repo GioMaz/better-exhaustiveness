@@ -10,6 +10,19 @@
 \usepackage{xcolor}
 \usepackage{tikz}
 \usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+
+% Let figures share pages with text instead of collecting on float pages.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+
+% Fixed-height box so that side-by-side listings keep their subcaptions aligned.
+\newenvironment{codebox}[1]
+  {\begin{minipage}[t][#1\baselineskip][t]{\linewidth}}
+  {\end{minipage}}
 \usepackage{listings}
 \usepackage[style=authoryear]{biblatex}
 \usepackage[hidelinks,pdfusetitle]{hyperref}
@@ -67,6 +80,8 @@
 \clearpage
 \section{Introduction}\label{introduction}
 
+\subsection{The Problem}\label{the-problem}
+
 The Gleam language makes use of an \texttt{exhaustiveness} module, based
 on the algorithm described by \textcite{jacobs2021patternmatching}, to
 check that the patterns in a case expression are exhaustive. However, in
@@ -74,8 +89,39 @@ many instances, the compiler is not able to infer that a specific
 pattern will never be matched, forcing the developer to include
 unreachable branches in their case expressions.
 
-Take the following example:
+The Gleam compiler already handles the simplest cases. The function in
+\Cref{fig:works} compiles, because the compiler performs a basic form of
+constant propagation and knows that \texttt{a} can only be \texttt{A}.
 
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+type ABC { A B C }
+
+fn works() {
+  let a = A
+  case a { A -> 0 }
+}
+\end{lstlisting}
+\end{minipage}
+\caption{A case expression that the compiler accepts thanks to constant
+propagation.}
+\label{fig:works}
+\end{figure}
+
+As soon as the value of a variable depends on a branch, however, this
+knowledge is lost. Take the function in \Cref{fig:main-required}. The possible
+values of the variable \texttt{a} are clearly either \texttt{[0]} or
+\texttt{[1]}. However, the compiler requires the user to handle all possible
+list shapes. Without the second branch the program is rejected as
+non-exhaustive, even though that branch can never be taken. We would like to
+write just the function in \Cref{fig:main-desired}.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.45\textwidth}
+\begin{codebox}{10}
 \begin{lstlisting}
 fn main() {
   let a = case foo() {
@@ -88,36 +134,152 @@ fn main() {
   }
 }
 \end{lstlisting}
+\end{codebox}
+\caption{Required today.}
+\label{fig:main-required}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.45\textwidth}
+\begin{codebox}{10}
+\begin{lstlisting}
+fn main() {
+  let a = case foo() {
+    0 -> [0]
+    _ -> [1]
+  }
+  case a {
+    [n] -> n
+  }
+}
+\end{lstlisting}
+\end{codebox}
+\caption{What we would like to write.}
+\label{fig:main-desired}
+\end{subfigure}
+\caption{A value flowing out of a case expression. Only one list shape can
+reach the second case expression.}
+\label{fig:main}
+\end{figure}
 
-The possible values of the variable \texttt{a} are clearly either
-\texttt{[0]} or \texttt{[1]}. However, the compiler requires the
-user to handle all possible list shapes.
+What is learned by matching a value is lost as well. In
+\Cref{fig:first-or-zero}, the inner case expression is rejected unless it also
+handles \texttt{[]}. The second branch of the outer case expression is reached
+only when \texttt{xs} is not \texttt{[]}, so a \texttt{[]} branch in the inner
+one is dead code.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.45\textwidth}
+\begin{codebox}{9}
+\begin{lstlisting}
+fn first_or_zero(xs: List(Int)) -> Int {
+  case xs {
+    [] -> 0
+    _ -> case xs {
+      [x, .._] -> x
+      [] -> panic as "Unexpected"
+    }
+  }
+}
+\end{lstlisting}
+\end{codebox}
+\caption{Required today.}
+\label{fig:first-or-zero-required}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.45\textwidth}
+\begin{codebox}{9}
+\begin{lstlisting}
+fn first_or_zero(xs: List(Int)) -> Int {
+  case xs {
+    [] -> 0
+    _ -> case xs {
+      [x, .._] -> x
+    }
+  }
+}
+\end{lstlisting}
+\end{codebox}
+\caption{What we would like to write.}
+\label{fig:first-or-zero-desired}
+\end{subfigure}
+\caption{Information learned by matching a value. The outer case expression
+already rules out \texttt{[]}.}
+\label{fig:first-or-zero}
+\end{figure}
+
+\subsection{Related Work}\label{related-work}
+
+Recovering this information has been studied for Haskell. Catch
+\autocite{mitchell2008notallpatterns} verifies whole Haskell programs by
+tracking the constructors each value may take. Being interprocedural, it must
+compute a fixpoint over recursive functions, so its abstract domain of
+\emph{multipatterns} is finite: a multipattern describes the outermost
+constructor of a value and summarises all of its recursive fields with a single
+shared pattern. This limits precision; for instance, it cannot express that a
+list has at least two elements.
+
+\textcite{jones2021intensional} address the scalability of Catch with
+\emph{intensional datatype refinement}, a type-based approach to the same
+problem. Refinements are drawn from a fixed, finite set determined by each
+datatype's definition, restricting which constructors may occur in a value,
+which makes inference compositional and fast enough for large Haskell
+programs. The price is again precision: the refinement of a recursive type
+applies uniformly to its recursive occurrences, so, like multipatterns, it
+cannot distinguish a list of one element from a longer one.
+
+GHC's coverage checker, proposed by \textcite{graf2020loweryourguards}, refines
+what is known about a value along each path of a match, including negative
+information such as ``\texttt{x} is not \texttt{Nothing}''. This is enough for
+\texttt{first\_or\_zero}. However, it deliberately forgoes semantic analysis of
+expressions, so it cannot track values flowing out of a case expression, as in
+\texttt{main}.
+
+\subsection{Our Approach}\label{our-approach}
 
 We propose extending the Gleam compiler with intraprocedural forward abstract
 interpretation of function bodies. The analysis we define works on the abstract
 domain of sets of patterns and uses control sensitivity in case expressions.
 
+In \texttt{main}, the first case expression gives \texttt{a} the set
+$\{ \texttt{[0]}, \texttt{[1]} \}$, the join of the values produced by its two
+branches. Both patterns are lists of exactly one element, so they are covered
+by \texttt{[n]}, and the catch-all branch is unreachable.
+
+In \texttt{first\_or\_zero}, nothing is known about \texttt{xs} at the start of
+the function. Control sensitivity removes the values matched by earlier
+branches from what is known about the scrutinee, so in the second branch
+\texttt{xs} is a non-empty list, and \texttt{[x, ..\_]} alone is exhaustive.
+
 The abstract domain has infinite height. However, currently, there is no need
 for it to be finite, as we never compute a fixpoint: Gleam has no loops, so the
 control-flow graph of a function body is acyclic, and each abstract state
-depends only on the state of the statement preceding it.
+depends only on the state of the statement preceding it. This lets us keep
+the precision that Catch and intensional datatype refinement give up.
 
-An analysis similar to ours is implemented by Catch
-\autocite{mitchell2008notallpatterns}, which verifies whole Haskell programs.
-Being interprocedural, it must compute a fixpoint over recursive functions, so
-its abstract domain of \emph{multipatterns} is finite: a multipattern describes
-the outermost constructor of a value and summarises all of its recursive fields
-with a single shared pattern. This limits precision; for instance, it cannot
-express that a list has at least two elements.
+The rest of the report is organised as follows:
 
-GHC's coverage checker, proposed by \textcite{graf2020loweryourguards}, refines
-what is known about a value along each path of a match, including negative
-information such as ``\texttt{x} is not \texttt{Nothing}''. However, it
-deliberately forgoes semantic analysis of expressions, so it cannot track values
-flowing out of a case expression, as in the example above.
+\begin{itemize}
+    \item \Cref{analysis} formalises the analysis on MiniGleam, a core subset
+        of Gleam. It defines the abstract domain of sets of patterns with its
+        subtraction, intersection and projection operations, relates it to the
+        concrete domain of sets of values, and gives the transfer function and
+        abstract evaluation, including the control-sensitive rule for case
+        expressions.
+    \item \Cref{implementation} describes how the analysis is implemented in
+        the \texttt{exhaustiveness} module of the Gleam compiler: the
+        representation of abstract values, the widening that bounds their size,
+        and how missing-pattern errors are deferred until the analysis of the
+        function body can rule them out.
+    \item \Cref{evaluation} evaluates the analysis on 3,618 Gleam projects from
+        GitHub, introducing the Average Pattern Reduction metric, measuring the
+        compile-time overhead, and showing examples of patterns in real
+        projects that the analysis proves unreachable.
+    \item \Cref{ai-use} reflects on how AI tools were used during the project.
+\end{itemize}
 
 \clearpage
-\section{Analysis}
+\section{Analysis}\label{analysis}
 \begingroup
 \setlength{\abovedisplayskip}{5pt}
 \setlength{\belowdisplayskip}{5pt}
@@ -370,6 +532,7 @@ $$
 $$
 \end{minipage}
 
+
 Let's take $\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. It holds that:
 
 \begin{itemize}
@@ -382,9 +545,12 @@ Let's take $\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. It 
 \end{itemize}
 \endgroup
 
-\section{Abstract Interpretation Implementation}
+\section{Abstract Interpretation Implementation}\label{implementation}
 
-Our extension to the compiler takes place in two files, which are described in
+Gleam is structured in different Rust packages, the \texttt{compiler-core}
+packages contains the side effect-free part of the compiler. In particular, our
+extension takes place in
+\texttt{compiler-core/src/exhaustiveness} in the two files described in
 \Cref{abstract-domain-implementation,abstract-interpretation-implementation}.
 
 \subsection{Abstract Domain Implementation} \label{abstract-domain-implementation}
@@ -412,18 +578,18 @@ with more than 64 patterns: a union is widened to $\{ \_ \}$, while $P \sqcap Q$
 and $P \setminus Q$ are widened to $P$, which is sound since both are
 included in $P$.
 
-To make $\equiv$ more precise, abstract values are kept normalised: duplicate
-patterns are removed and any value containing $\_$ is reduced to $\{ \_ \}$,
-e.g.\ $\{ \_, \textit{True} \}$ becomes $\{ \_ \}$.
+To make $\equiv$ as precise as possible , abstract values are kept normalised:
+duplicate patterns are removed and any value containing $\_$ is reduced to
+$\{ \_ \}$, e.g.\ $\{ \_, \textit{True} \}$ becomes $\{ \_ \}$.
 
 Some Gleam patterns, such as string prefixes and bit arrays, have no
 corresponding abstract pattern. We therefore define two conversions:
 
 \begin{itemize}
     \item \texttt{over\_approximation}: replaces them with $\_$, and is used
-        for $\sqcap$;
+        for the arguments of $\sqcap$;
     \item \texttt{under\_approximation}: fails on them, in which case nothing
-        is subtracted, and is used for $\setminus$.
+        is subtracted, and is used for the right argument of $\setminus$.
 \end{itemize}
 
 \subsection{Abstract Interpretation Implementation} \label{abstract-interpretation-implementation}
@@ -437,6 +603,10 @@ structure, indexed by location. Once a function body has been typed,
 \texttt{analyse\_function\_body} walks it once and reports only the errors the
 analysis cannot rule out.
 
+The state is a persistent hash map, so it can be cloned cheaply
+for each branch. Variables are keyed by their definition location, which
+avoids dealing with shadowing, and missing variables are $\{ \_ \}$.
+
 The \texttt{Analyser} structure implements the functions of
 \Cref{abstract-interpretation-definition} as shown in \Cref{tab:analyser}.
 
@@ -447,9 +617,9 @@ The \texttt{Analyser} structure implements the functions of
 \textbf{Definition} & \textbf{Implementation} \\
 \midrule
 $t$ & \texttt{statement}, \texttt{refine\_with\_assert} \\
-$\textit{eval}$ & \texttt{eval} \\
-$\textit{eval}$ on blocks & \texttt{eval\_statements} \\
-$\textit{eval}$ on case expressions, $\textit{branch}$ & \texttt{case} \\
+    $\textit{eval}$ (any expression) & \texttt{eval} \\
+    $\textit{eval}$ (blocks) & \texttt{eval\_statements} \\
+    $\textit{eval}$ (case expressions), $\textit{branch}$ & \texttt{case} \\
 $\textit{bind}$ & \texttt{bind} \\
 \bottomrule
 \end{tabular}
@@ -457,15 +627,11 @@ $\textit{bind}$ & \texttt{bind} \\
 \label{tab:analyser}
 \end{table}
 
-The state is a persistent hash map, so it can be cloned cheaply
-for each branch. Variables are keyed by their definition location, which
-avoids dealing with shadowing, and missing variables are $\{ \_ \}$.
-
 For each pattern $p_i$ of a case expression we compute the refined value with
-the over-approximation of $p_i$, and subtract the under-approximation of $p_i$,
-so that both operations remain sound. Then if the refined value is $\emptyset$
-but the decision tree considers the pattern reachable, we emit an unreachable
-pattern warning.
+the over-approximation of $p_i$, and subtract the under-approximation of $p_j$,
+with $j < i$, so that both operations remain sound. Then if the refined value
+is $\emptyset$ but the decision tree considers the pattern reachable, we emit
+an unreachable pattern warning.
 
 To support all of Gleam, we deviate from the definition as follows:
 
@@ -483,11 +649,7 @@ Finally, code generation previously assumed that every case expression reaching
 it is exhaustive. Since this no longer holds, branches ruled out by the analysis
 now compile to a runtime panic.
 
-\clearpage
-\section{Project Structure}
-
-\clearpage
-\section{Evaluation and Experimentation}
+\section{Evaluation and Experimentation}\label{evaluation}
 \subsection{Dataset}
 
 We report results for 3,618 Gleam repository snapshots from GitHub with
@@ -709,7 +871,6 @@ workers on the same server.
   \end{tabular}
 \end{table}
 
-\clearpage
 \subsection{Examples of newly unreachable patterns}
 \label{sec:unreachable-examples}
 
@@ -719,13 +880,16 @@ restriction comes from and which pattern it makes unreachable.
 
 \subsubsection{Glendix tracks a list element across matches}
 
-Glendix extracts a property type from a list of editor fields. The first
+Glendix extracts a property type from a list of editor fields
+(\Cref{fig:glendix}). The first
 arm handles every list whose second element is a \texttt{SelectField}.
 When the third arm binds that element as \texttt{second}, the analysis
 carries over the exclusion from the first arm. The inner case therefore
 covers every possible value of \texttt{second} with the four other field
 constructors.
 
+\begin{figure}[htbp]
+\centering
 \begin{lstlisting}
 let prop_type = case fields {
   [_, ui.SelectField(_, t), ..] -> t
@@ -738,16 +902,21 @@ let prop_type = case fields {
     }
 }
 \end{lstlisting}
+\caption{Glendix: the first arm excludes \texttt{SelectField} from \texttt{second}.}
+\label{fig:glendix}
+\end{figure}
 
 \subsubsection{Glimpse tracks the operator through two callbacks}
 
 Glimpse handles the pipe operator before typechecking the operands of
-ordinary binary expressions. The remaining branch typechecks each
+ordinary binary expressions (\Cref{fig:glimpse}). The remaining branch typechecks each
 operand and uses \lstinline|use| with \texttt{result.try} to propagate
 errors. The analysis retains the exclusion of \texttt{glance.Pipe}
 inside both callbacks. The second pipe pattern appears 110 lines after
 the first, at the end of a case with 23 alternatives.
 
+\begin{figure}[htbp]
+\centering
 \begin{lstlisting}
 case operator {
   glance.Pipe -> pipe(environment, store, left, right)
@@ -763,11 +932,14 @@ case operator {
   }
 }
 \end{lstlisting}
+\caption{Glimpse: \texttt{glance.Pipe} stays excluded inside both callbacks.}
+\label{fig:glimpse}
+\end{figure}
 
-\newpage
 \subsubsection{Arc rules out one alternative of an or-pattern}
 
-Arc evaluates a module's dependencies before running its body. If a
+Arc evaluates a module's dependencies before running its body
+(\Cref{fig:arc}). If a
 dependency is still waiting for a top-level \texttt{await}, Arc
 propagates \texttt{Error(EvaluationPending(..))} without caching a
 failure. The following \texttt{Error(err)} arm handles failures and
@@ -776,6 +948,8 @@ inspects the error again. The analysis carries the exclusion of
 \texttt{err}. This rules out one alternative of an or-pattern whose
 \texttt{NotInBundle} alternative still handles missing dependencies.
 
+\begin{figure}[htbp]
+\centering
 \begin{lstlisting}
 case dep_result {
   Error(EvaluationPending(promise_data_ref: _) as err) -> #(state, Error(err))
@@ -791,11 +965,15 @@ case dep_result {
   // Success arm omitted.
 }
 \end{lstlisting}
+\caption{Arc: \texttt{EvaluationPending} is excluded from \texttt{err}.}
+\label{fig:arc}
+\end{figure}
 
 \subsubsection{SQLode proves a list is nonempty across nested cases}
 
 SQLode falls back to token-based column inference when the list of
-tables extracted from a query's intermediate representation is empty.
+tables extracted from a query's intermediate representation is empty
+(\Cref{fig:sqlode}).
 The remaining branch checks for embedded expressions, augments the
 catalog, and uses \texttt{result.try} to propagate any error before
 checking whether any columns were selected. When it matches
@@ -804,6 +982,8 @@ checking whether any columns were selected. When it matches
 nonempty. The redundant empty-list pattern appears 24 lines after the
 original empty-list arm.
 
+\begin{figure}[htbp]
+\centering
 \begin{lstlisting}
 case ir_tables {
   [] -> infer_columns_from_tokens(query_name, tokens, catalog)
@@ -824,6 +1004,9 @@ case ir_tables {
   }
 }
 \end{lstlisting}
+\caption{SQLode: \texttt{ir\_tables} is known to be nonempty in the nested case.}
+\label{fig:sqlode}
+\end{figure}
 
 \subsubsection{Validation of the four edits}
 
@@ -839,7 +1022,7 @@ suites on the analysis compiler.
 \subsection{Running the Project on Custom Inputs}
 
 \clearpage
-\section{Reflection on AI Use}
+\section{Reflection on AI Use}\label{ai-use}
 \subsection{Models Used and Tasks Delegated}
 \subsection{Validation of AI-Generated Code}
 \subsection{Frequency and Causes of Errors}
