@@ -5,6 +5,7 @@
 \usepackage{mathtools}
 \usepackage{microtype}
 \usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 \usepackage{booktabs}
 \usepackage{listings}
 \usepackage[style=authoryear]{biblatex}
@@ -71,6 +72,13 @@
 
 \newcommand{\pp}[1]{\llbracket #1 \rrbracket}
 
+% Highlight a fragment of a formula (\hlm) or of a listing (\hl, used through
+% the listing escape (* ... *)).
+\newcommand{\hl}[1]{{\setlength{\fboxsep}{1pt}\colorbox{gleampink!60}{\strut #1}}}
+\newcommand{\hlm}[1]{\hl{$#1$}}
+
+\lstset{escapeinside={(*}{*)}}
+
 \title{Better Exhaustiveness}
 \author{Filippo Nardon, Giovanni Maria Zanchetta}
 \date{\today}
@@ -89,10 +97,182 @@
 
 % Frames containing listings must be [fragile].
 \begin{frame}[fragile]{Motivation}
+  \begin{columns}[T]
+    \begin{column}{0.45\textwidth}
+      \textbf{Required today}
+      \begin{lstlisting}
+fn main() {
+  let a = case foo() {
+    0 -> [0]
+    _ -> [1]
+  }
+  case a {
+    [n] -> n
+    (*\hl{\_ -> panic as "Unexpected"}*)
+  }
+}
+      \end{lstlisting}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \textbf{What we would like to write}
+      \begin{lstlisting}
+fn main() {
+  let a = case foo() {
+    0 -> [0]
+    _ -> [1]
+  }
+  case a {
+    [n] -> n
+  }
+}
+      \end{lstlisting}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Analysis}
+
+\begin{frame}[fragile]{The Analysis}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \begin{lstlisting}
+type ABC { A B C }
+
+fn f(abc: ABC) {
+  let x = case abc {
+    A -> B
+    _ -> C
+  }
+  let y = Ok(x)
+  y
+}
+      \end{lstlisting}
+    \end{column}
+    \begin{column}{0.66\textwidth}
+      \begin{tikzpicture}[
+        node distance=8mm,
+        stmt/.style={draw=gleamaubergine, fill=gleampink!10, rounded corners,
+          font=\ttfamily\small, minimum width=34mm, inner sep=3pt},
+        flow/.style={-{Stealth}, gleamaubergine},
+        st/.style={font=\footnotesize, anchor=west},
+      ]
+        \node[stmt, label=left:{$s_1$}] (s1) {let x = case abc \{\dots\}};
+        \node[stmt, below=of s1, label=left:{$s_2$}] (s2) {let y = Ok(x)};
+        \node[stmt, below=of s2, label=left:{$s_3$}] (s3) {y};
+        \coordinate[above=of s1] (in);
+
+        \draw[flow] (in) -- node[st, right] {$\sigma_0 = [\textit{abc} \mapsto \{ \_ \}]$} (s1);
+        \draw[flow] (s1) -- node[st, right] {$\sigma_1 = t(\sigma_0, s_1) = \sigma_0[x \mapsto \{ B, C \}]$} (s2);
+        \draw[flow] (s2) -- node[st, right] {$\sigma_2 = t(\sigma_1, s_2) = \sigma_1[y \mapsto \{ \mathit{Ok}(B), \mathit{Ok}(C) \}]$} (s3);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+
+  \[
+    \begin{array}{rrcl}
+      \text{Abstract patterns} & \pi & \Coloneqq & C(\pi, \dots, \pi) \mid \_ \\
+      \text{Abstract values} & \textit{Val} & = & \mathcal P_{\textit{fin}}(\pi) \\
+      \text{Abstract states} & \textit{State} & = & \textit{Var} \to \textit{Val}
+    \end{array}
+  \]
+\end{frame}
+
+\section{Abstract Evaluation of Case}
+
+
+% eval of case, with the subtraction (#1) and intersection (#2) parts wrapped.
+\newcommand{\caserule}[2]{%
+  \[
+    \textit{eval}(\sigma, \textit{case } e \; \{ p_i \mapsto e_i \}) =
+    \bigcup_{i} \textit{branch}(\sigma, e,
+    (\textit{eval}(\sigma, e)
+    #1{\setminus \{ \lfloor p_1 \rfloor, \dots, \lfloor p_{i-1} \rfloor \}})
+    #2{\sqcap \{ \lfloor p_i \rfloor \}}, p_i, e_i)
+  \]%
+}
+% branch on a variable, with the "as x" (#1) and empty-set (#2) parts wrapped.
+\newcommand{\branchrule}[2]{%
+  \[
+    \textit{branch}(\sigma, x, P, p_i, e_i) =
+    \begin{cases}
+      #2{\emptyset} & \text{if } P \equiv \emptyset \\
+      \textit{eval}(\textit{bind}(\sigma, P, #1{p_i \textit{ as } x}), e_i) & \text{otherwise}
+    \end{cases}
+  \]%
+}
+\newcommand{\nohl}[1]{#1}
+% Math inside a listing comment.
+\newcommand{\cm}[1]{\textcolor{gleamcomment}{$#1$}}
+
+
+\begin{frame}[fragile]{Why subtraction?}
+  \caserule{\hlm}{\nohl}
+
+  \vspace{1em}
   \begin{lstlisting}
-case x {
-  0 -> "zero"
-  _ -> "other"
+type ABC { A B C }
+
+fn f(abc: ABC) {
+  case abc {
+    (*\hl{A}*) -> 1  // abc : (*\cm{\{ \_ \}}*)
+    (*\hl{B}*) -> 2  // abc : (*\cm{\{ \_ \} \setminus \{ A \} = \{ B, C \}}*)
+    x -> 3  // abc : (*\cm{\{ \_ \} \setminus \{ A, B \} = \{ C \}}*)
+  }
+}
+  \end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Why intersection?}
+  \caserule{\nohl}{\hlm}
+
+  \vspace{1em}
+  \begin{lstlisting}
+type ABC { A B C }
+
+fn f(abc: ABC) {
+  case abc {
+    (*\hl{A}*) -> 1  // abc : (*\cm{\{ \_ \} \sqcap \{ A \} = \{ A \}}*)
+    (*\hl{B}*) -> 2  // abc : (*\cm{\{ B, C \} \sqcap \{ B \} = \{ B \}}*)
+    (*\hl{x}*) -> 3  // abc : (*\cm{\{ C \} \sqcap \{ \_ \} = \{ C \}}*)
+  }
+}
+  \end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Why \texttt{$p_i$ as $x$}?}
+  \branchrule{\hlm}{\nohl}
+
+  \vspace{1em}
+  \begin{lstlisting}
+type ABC { A B C }
+
+fn f(abc: ABC) {
+  case (*\hl{abc}*) {
+    A -> 1  // abc : (*\cm{\{ A \}}*)
+    _ -> case (*\hl{abc}*) {  // abc : (*\cm{\{ B, C \}}*)
+      B -> 2  // abc : (*\cm{\{ B \}}*)
+      C -> 3  // abc : (*\cm{\{ C \}}*)
+    }
+  }
+}
+  \end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Why $\emptyset$ if $P \equiv \emptyset$?}
+  \branchrule{\nohl}{\hlm}
+
+  \begin{lstlisting}
+type ABC { A B C }
+fn f(abc: ABC) {
+  let r = case abc {
+    A -> Ok(1)  // r : (*\cm{\{ \mathit{Ok}(1) \}}*)
+    B -> Ok(2)  // r : (*\cm{\{ \mathit{Ok}(1), \mathit{Ok}(2) \}}*)
+    C -> Ok(3)  // r : (*\cm{\{ \mathit{Ok}(1), \mathit{Ok}(2), \mathit{Ok}(3) \}}*)
+    (*\hl{\_ -> Error(Nil)}*)  // r : (*\cm{\{ \mathit{Ok}(1), \mathit{Ok}(2), \mathit{Ok}(3) \} \cup \emptyset}*)
+  }
+  case r {
+    Ok(n) -> n
+  }
 }
   \end{lstlisting}
 \end{frame}
