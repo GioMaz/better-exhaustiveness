@@ -218,7 +218,7 @@ fn f(abc: ABC) {
   case abc {
     (*\hl{A}*) -> 1  // abc : (*\cm{\{ \_ \}}*)
     (*\hl{B}*) -> 2  // abc : (*\cm{\{ \_ \} \setminus \{ A \} = \{ B, C \}}*)
-    x -> 3  // abc : (*\cm{\{ \_ \} \setminus \{ A, B \} = \{ C \}}*)
+    C -> 3  // abc : (*\cm{\{ \_ \} \setminus \{ A, B \} = \{ C \}}*)
   }
 }
   \end{lstlisting}
@@ -233,9 +233,9 @@ type ABC { A B C }
 
 fn f(abc: ABC) {
   case abc {
-    (*\hl{A}*) -> 1  // abc : (*\cm{\{ \_ \} \sqcap \{ A \} = \{ A \}}*)
+    A -> 1  // abc : (*\cm{\{ \_ \} \sqcap \{ A \} = \{ A \}}*)
     B -> 2  // abc : (*\cm{\{ B, C \} \sqcap \{ B \} = \{ B \}}*)
-    C -> 3  // abc : (*\cm{\{ C \} \sqcap \{ C \} = \{ C \}}*)
+    (*\hl{C}*) -> 3  // abc : (*\cm{\{ C \} \sqcap \{ C \} = \{ C \}}*)
   }
 }
   \end{lstlisting}
@@ -395,8 +395,17 @@ let prop_type = case fields {
   {\small Glendix passed \texttt{gleam test} with the shortened case using our compiler.}
 \end{frame}
 
-\begin{frame}{References}
-  \printbibliography
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\usebeamercolor[fg]{title}\Huge Thank you!}
+
+  \bigskip
+  {\large Questions?}
+
+  \vfill
+  {\small\usebeamercolor[fg]{subtitle}\inserttitle\ -- \insertauthor}
+  \vfill
 \end{frame}
 
 \end{document}
