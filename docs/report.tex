@@ -871,6 +871,7 @@ workers on the same server.
   \end{tabular}
 \end{table}
 
+\clearpage
 \subsection{Examples of newly unreachable patterns}
 \label{sec:unreachable-examples}
 
@@ -880,16 +881,13 @@ restriction comes from and which pattern it makes unreachable.
 
 \subsubsection{Glendix tracks a list element across matches}
 
-Glendix extracts a property type from a list of editor fields
-(\Cref{fig:glendix}). The first
-arm handles every list whose second element is a \texttt{SelectField}.
+Glendix extracts a property type from a list of editor fields. The
+first arm handles every list whose second element is a \texttt{SelectField}.
 When the third arm binds that element as \texttt{second}, the analysis
 carries over the exclusion from the first arm. The inner case therefore
 covers every possible value of \texttt{second} with the four other field
 constructors.
 
-\begin{figure}[htbp]
-\centering
 \begin{lstlisting}
 let prop_type = case fields {
   [_, ui.SelectField(_, t), ..] -> t
@@ -902,21 +900,16 @@ let prop_type = case fields {
     }
 }
 \end{lstlisting}
-\caption{Glendix: the first arm excludes \texttt{SelectField} from \texttt{second}.}
-\label{fig:glendix}
-\end{figure}
 
 \subsubsection{Glimpse tracks the operator through two callbacks}
 
 Glimpse handles the pipe operator before typechecking the operands of
-ordinary binary expressions (\Cref{fig:glimpse}). The remaining branch typechecks each
+ordinary binary expressions. The remaining branch typechecks each
 operand and uses \lstinline|use| with \texttt{result.try} to propagate
 errors. The analysis retains the exclusion of \texttt{glance.Pipe}
 inside both callbacks. The second pipe pattern appears 110 lines after
 the first, at the end of a case with 23 alternatives.
 
-\begin{figure}[htbp]
-\centering
 \begin{lstlisting}
 case operator {
   glance.Pipe -> pipe(environment, store, left, right)
@@ -932,14 +925,11 @@ case operator {
   }
 }
 \end{lstlisting}
-\caption{Glimpse: \texttt{glance.Pipe} stays excluded inside both callbacks.}
-\label{fig:glimpse}
-\end{figure}
 
+\newpage
 \subsubsection{Arc rules out one alternative of an or-pattern}
 
-Arc evaluates a module's dependencies before running its body
-(\Cref{fig:arc}). If a
+Arc evaluates a module's dependencies before running its body. If a
 dependency is still waiting for a top-level \texttt{await}, Arc
 propagates \texttt{Error(EvaluationPending(..))} without caching a
 failure. The following \texttt{Error(err)} arm handles failures and
@@ -948,8 +938,6 @@ inspects the error again. The analysis carries the exclusion of
 \texttt{err}. This rules out one alternative of an or-pattern whose
 \texttt{NotInBundle} alternative still handles missing dependencies.
 
-\begin{figure}[htbp]
-\centering
 \begin{lstlisting}
 case dep_result {
   Error(EvaluationPending(promise_data_ref: _) as err) -> #(state, Error(err))
@@ -965,15 +953,11 @@ case dep_result {
   // Success arm omitted.
 }
 \end{lstlisting}
-\caption{Arc: \texttt{EvaluationPending} is excluded from \texttt{err}.}
-\label{fig:arc}
-\end{figure}
 
 \subsubsection{SQLode proves a list is nonempty across nested cases}
 
 SQLode falls back to token-based column inference when the list of
-tables extracted from a query's intermediate representation is empty
-(\Cref{fig:sqlode}).
+tables extracted from a query's intermediate representation is empty.
 The remaining branch checks for embedded expressions, augments the
 catalog, and uses \texttt{result.try} to propagate any error before
 checking whether any columns were selected. When it matches
@@ -982,8 +966,6 @@ checking whether any columns were selected. When it matches
 nonempty. The redundant empty-list pattern appears 24 lines after the
 original empty-list arm.
 
-\begin{figure}[htbp]
-\centering
 \begin{lstlisting}
 case ir_tables {
   [] -> infer_columns_from_tokens(query_name, tokens, catalog)
@@ -1004,9 +986,6 @@ case ir_tables {
   }
 }
 \end{lstlisting}
-\caption{SQLode: \texttt{ir\_tables} is known to be nonempty in the nested case.}
-\label{fig:sqlode}
-\end{figure}
 
 \subsubsection{Validation of the four edits}
 
@@ -1024,7 +1003,40 @@ suites on the analysis compiler.
 \clearpage
 \section{Reflection on AI Use}\label{ai-use}
 \subsection{Models Used and Tasks Delegated}
+
+We used Codex to generate examples of path-sensitive analysis, look for
+Gleam projects to evaluate, review benchmark code and help interpret
+the benchmark results. We count each user request and the Codex work it
+starts as one task. A task may involve several model calls and tool
+runs. A follow-up starts another task in the same conversation.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}llrrrr@{}}
+    \toprule
+    & Reasoning & & Total & Avg. tokens & Reasoning \\
+    Model & effort & Tasks & tokens & per task & tokens \\
+    \midrule
+    GPT-6.2 Sol & High & 91 & 144,691,586 & 1,590,017 & 106,031 \\
+    GPT-6.2 Sol & Medium & 88 & 45,721,525 & 519,563 & 21,721 \\
+    GPT-6.2 Astra & High & 8 & 15,710,249 & 1,963,781 & 14,749 \\
+    \midrule
+    Total & & 187 & 206,123,360 & 1,102,264 & 142,501 \\
+    \bottomrule
+  \end{tabular}
+  \label{tab:codex-usage}
+\end{table}
+
 \subsection{Validation of AI-Generated Code}
+
+We developed the analysis using a human-in-the-loop (HITL) approach. We first
+defined the theoretical foundations of our framework, then used the agents’
+planning capabilities to turn those foundations into implementation tasks.
+After the agents generated the code, we reviewed it in a workflow similar to
+pair programming, identifying potential errors and discussing them with the
+agents. Through successive rounds of review and revision, we refined the code
+and completed the implementation.
 \subsection{Frequency and Causes of Errors}
 
 \clearpage
