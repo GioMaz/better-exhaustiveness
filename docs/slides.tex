@@ -279,6 +279,122 @@ fn f(abc: ABC) {
   \end{lstlisting}
 \end{frame}
 
+\section{Evaluation}
+
+\begin{frame}{Benchmark Results}
+  \begin{itemize}
+    \setlength{\itemsep}{1em}
+    \item \textbf{Where did the analysis find more?}\\
+      \hl{575 of 3,618 measured repositories (15.9\%)} had newly unreachable patterns.\\
+      \smallskip
+      {\small Baseline Gleam missed these patterns. We found them in project code only
+      (81), dependencies only (476), or both (18).}
+    \item \textbf{How much could we remove?}\\
+      The analysis flagged alternatives in \hl{about 1 in 3,500} indexed cases.\\
+      \smallskip
+      {\small In those cases, it flagged 31.5\% of alternatives on average.}
+    \item \textbf{What did it cost?}\\
+      Median check time increased by \hl{4.3\%} ($+0.68$ s median difference).\\
+      \smallskip
+      {\small Paired debug compiler checks on 580 packages from repositories with
+      findings, including dependency compilation.}
+  \end{itemize}
+\end{frame}
+
+% Match the report's Sankey. One vertical unit represents one pinned location.
+\newcommand{\SankeyBand}[6]{%
+  \pgfmathsetmacro{\bend}{0.45*(#2-#1)}
+  \fill[#6] (#1,#3)
+    .. controls ({#1+\bend},#3) and ({#2-\bend},#4) .. (#2,#4)
+    -- (#2,{#4-#5})
+    .. controls ({#2-\bend},{#4-#5}) and ({#1+\bend},{#3-#5}) .. (#1,{#3-#5})
+    -- cycle;
+}
+
+\begin{frame}{Where Did the Findings Come From?}
+  \centering
+  \begin{tikzpicture}[
+    x=0.57cm, y=0.016cm,
+    heading/.style={anchor=south west, inner sep=0pt, font=\small\bfseries,
+      text=gleamaubergine},
+    input/.style={anchor=east, font=\footnotesize, inner sep=2pt},
+    output/.style={anchor=west, font=\footnotesize, inner sep=2pt},
+  ]
+    \SankeyBand{3.62}{13.10}{0}{-7}{199}{gleamaubergine!18}
+    \SankeyBand{3.62}{8.30}{-199}{-241}{18}{gleampink!65}
+    \SankeyBand{3.62}{8.30}{-238}{-259}{20}{gleampink}
+    \SankeyBand{3.62}{13.10}{-279}{-299}{29}{gleamaubergine!18}
+    \SankeyBand{8.44}{13.10}{-241}{-220}{1}{gleamaubergine}
+    \SankeyBand{8.44}{13.10}{-242}{-246}{37}{gleampink!55}
+
+    \fill[gleamaubergine] (3.48,0) rectangle (3.62,-217);
+    \fill[gleamaubergine] (3.48,-238) rectangle (3.62,-258);
+    \fill[gleamaubergine] (3.48,-279) rectangle (3.62,-308);
+    \fill[gleamaubergine] (8.30,-241) rectangle (8.44,-279);
+    \fill[gleamaubergine] (13.10,-7) rectangle (13.24,-206);
+    \fill[gleamaubergine] (13.10,-220) rectangle (13.24,-221);
+    \fill[gleampink!65!gleamaubergine] (13.10,-246) rectangle (13.24,-283);
+    \fill[gleamaubergine] (13.10,-299) rectangle (13.24,-328);
+
+    \node[heading] at (3.48,16) {266 pinned locations};
+    \node[heading] at (13.10,16) {229 distinct sites};
+    \node[input] at (3.40,-108.5)
+      {\shortstack[r]{\textbf{Project-owned code}\\217 occurrences, 217 locations}};
+    \node[input] at (3.40,-248)
+      {\shortstack[r]{\textbf{Mist dependency}\\475 occurrences, 20 locations}};
+    \node[input] at (3.40,-293.5)
+      {\shortstack[r]{\textbf{Other dependencies}\\42 occurrences, 29 locations}};
+    \node[above, font=\footnotesize\bfseries, text=gleamaubergine, inner sep=2pt]
+      at (8.37,-233) {38 copies of Mist's fallback};
+    \node[output] at (13.31,-106.5) {199 other project-owned sites};
+    \node[output] at (13.31,-220.5) {1 Mist fallback site};
+    \node[output] at (13.31,-264.5) {37 duplicate locations grouped};
+    \node[output] at (13.31,-313.5) {29 sites in other dependencies};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}[fragile]{A Real Example from Glendix}
+  The first arm handles every list with a \texttt{SelectField} in second position.
+
+  \medskip
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \textbf{Required by baseline Gleam}
+      \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+let prop_type = case fields {
+  [_, ui.SelectField(_, t), ..] -> t
+  [] | [_] -> "?"
+  [_, second, ..] ->
+    case second {
+      (*\hl{ui.SelectField(\_, t) -> t}*)
+      ui.TextField(..) | ui.BoolField(..)
+      | ui.ReadOnlyField(..)
+      | ui.ListField(..) -> "?"
+    }
+}
+      \end{lstlisting}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Accepted with the analysis}
+      \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+let prop_type = case fields {
+  [_, ui.SelectField(_, t), ..] -> t
+  [] | [_] -> "?"
+  [_, second, ..] ->
+    case second {
+      ui.TextField(..) | ui.BoolField(..)
+      | ui.ReadOnlyField(..)
+      | ui.ListField(..) -> "?"
+    }
+}
+      \end{lstlisting}
+    \end{column}
+  \end{columns}
+
+  \medskip
+  {\small Glendix passed \texttt{gleam test} with the shortened case using our compiler.}
+\end{frame}
+
 \begin{frame}{References}
   \printbibliography
 \end{frame}
