@@ -234,8 +234,8 @@ type ABC { A B C }
 fn f(abc: ABC) {
   case abc {
     (*\hl{A}*) -> 1  // abc : (*\cm{\{ \_ \} \sqcap \{ A \} = \{ A \}}*)
-    (*\hl{B}*) -> 2  // abc : (*\cm{\{ B, C \} \sqcap \{ B \} = \{ B \}}*)
-    (*\hl{x}*) -> 3  // abc : (*\cm{\{ C \} \sqcap \{ \_ \} = \{ C \}}*)
+    B -> 2  // abc : (*\cm{\{ B, C \} \sqcap \{ B \} = \{ B \}}*)
+    C -> 3  // abc : (*\cm{\{ C \} \sqcap \{ C \} = \{ C \}}*)
   }
 }
   \end{lstlisting}
@@ -268,9 +268,9 @@ type ABC { A B C }
 fn f(abc: ABC) {
   let r = case abc {
     A -> Ok(1)  // r : (*\cm{\{ \mathit{Ok}(1) \}}*)
-    B -> Ok(2)  // r : (*\cm{\{ \mathit{Ok}(1), \mathit{Ok}(2) \}}*)
-    C -> Ok(3)  // r : (*\cm{\{ \mathit{Ok}(1), \mathit{Ok}(2), \mathit{Ok}(3) \}}*)
-    (*\hl{\_ -> Error(Nil)}*)  // r : (*\cm{\{ \mathit{Ok}(1), \mathit{Ok}(2), \mathit{Ok}(3) \} \cup \emptyset}*)
+    B -> Ok(2)  // r : (*\cm{\{ \mathit{Ok}(1) \} \cup \{ \mathit{Ok}(2) \}}*)
+    C -> Ok(3)  // r : (*\cm{\{ \mathit{Ok}(1) \} \cup \{ \mathit{Ok}(2) \} \cup \{ \mathit{Ok}(3) \}}*)
+    (*\hl{\_ -> Error(Nil)}*)  // r : (*\cm{\{ \mathit{Ok}(1) \} \cup \{ \mathit{Ok}(2) \} \cup \{ \mathit{Ok}(3) \} \cup \emptyset}*)
   }
   case r {
     Ok(n) -> n
