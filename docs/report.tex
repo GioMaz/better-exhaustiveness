@@ -9,6 +9,7 @@
 \usepackage{parskip}
 \usepackage{xcolor}
 \usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 \usepackage{booktabs}
 \usepackage{caption}
 \usepackage{subcaption}
@@ -23,6 +24,13 @@
 \newenvironment{codebox}[1]
   {\begin{minipage}[t][#1\baselineskip][t]{\linewidth}}
   {\end{minipage}}
+
+% Formal definitions: a full-width box set off from the surrounding text.
+% \addvspace takes the larger of two adjacent gaps, so consecutive
+% definitions are separated by a single gap.
+\newenvironment{defbox}
+  {\par\addvspace{10pt}\noindent\begin{minipage}{\textwidth}}
+  {\end{minipage}\par\addvspace{10pt}}
 \usepackage{listings}
 \usepackage[style=authoryear]{biblatex}
 \usepackage[hidelinks,pdfusetitle]{hyperref}
@@ -80,67 +88,27 @@
 \clearpage
 \section{Introduction}\label{introduction}
 
-\subsection{The Problem}\label{the-problem}
+Gleam rejects any case expression whose patterns are not exhaustive. Its
+checker, based on \textcite{jacobs2021patternmatching}, looks only at the
+patterns and at the type of the scrutinee: apart from a basic constant
+propagation (\texttt{let a = A} lets \texttt{case a \{ A -> 0 \}} through), it
+knows nothing about the value being matched. Developers must therefore write
+branches that can never be taken, typically ending in \texttt{panic}. Two kinds
+of knowledge are lost (\Cref{fig:examples}):
 
-The Gleam language makes use of an \texttt{exhaustiveness} module, based
-on the algorithm described by \textcite{jacobs2021patternmatching}, to
-check that the patterns in a case expression are exhaustive. However, in
-many instances, the compiler is not able to infer that a specific
-pattern will never be matched, forcing the developer to include
-unreachable branches in their case expressions.
-
-The Gleam compiler already handles the simplest cases. The function in
-\Cref{fig:works} compiles, because the compiler performs a basic form of
-constant propagation and knows that \texttt{a} can only be \texttt{A}.
-
-\begin{figure}[htbp]
-\centering
-\begin{minipage}{0.4\textwidth}
-\begin{lstlisting}
-type ABC { A B C }
-
-fn works() {
-  let a = A
-  case a { A -> 0 }
-}
-\end{lstlisting}
-\end{minipage}
-\caption{A case expression that the compiler accepts thanks to constant
-propagation.}
-\label{fig:works}
-\end{figure}
-
-As soon as the value of a variable depends on a branch, however, this
-knowledge is lost. Take the function in \Cref{fig:main-required}. The possible
-values of the variable \texttt{a} are clearly either \texttt{[0]} or
-\texttt{[1]}. However, the compiler requires the user to handle all possible
-list shapes. Without the second branch the program is rejected as
-non-exhaustive, even though that branch can never be taken. We would like to
-write just the function in \Cref{fig:main-desired}.
+\begin{itemize}
+    \item \emph{values flowing out of a case expression}: in \texttt{main},
+        \texttt{a} is \texttt{[0]} or \texttt{[1]}, yet the compiler demands a
+        branch for every other list shape;
+    \item \emph{facts learned by matching}: in \texttt{first\_or\_zero}, the
+        inner case expression is only reached when \texttt{xs} is not
+        \texttt{[]}, yet it must still handle \texttt{[]}.
+\end{itemize}
 
 \begin{figure}[htbp]
 \centering
 \begin{subfigure}[t]{0.45\textwidth}
-\begin{codebox}{10}
-\begin{lstlisting}
-fn main() {
-  let a = case foo() {
-    0 -> [0]
-    _ -> [1]
-  }
-  case a {
-    [n] -> n
-    _ -> panic as "Unexpected"
-  }
-}
-\end{lstlisting}
-\end{codebox}
-\caption{Required today.}
-\label{fig:main-required}
-\end{subfigure}
-\hfill
-\begin{subfigure}[t]{0.45\textwidth}
-\begin{codebox}{10}
+\begin{codebox}{9}
 \begin{lstlisting}
 fn main() {
   let a = case foo() {
@@ -153,38 +121,8 @@ fn main() {
 }
 \end{lstlisting}
 \end{codebox}
-\caption{What we would like to write.}
-\label{fig:main-desired}
-\end{subfigure}
-\caption{A value flowing out of a case expression. Only one list shape can
-reach the second case expression.}
+\caption{A value flowing out of a case expression.}
 \label{fig:main}
-\end{figure}
-
-What is learned by matching a value is lost as well. In
-\Cref{fig:first-or-zero}, the inner case expression is rejected unless it also
-handles \texttt{[]}. The second branch of the outer case expression is reached
-only when \texttt{xs} is not \texttt{[]}, so a \texttt{[]} branch in the inner
-one is dead code.
-
-\begin{figure}[htbp]
-\centering
-\begin{subfigure}[t]{0.45\textwidth}
-\begin{codebox}{9}
-\begin{lstlisting}
-fn first_or_zero(xs: List(Int)) -> Int {
-  case xs {
-    [] -> 0
-    _ -> case xs {
-      [x, .._] -> x
-      [] -> panic as "Unexpected"
-    }
-  }
-}
-\end{lstlisting}
-\end{codebox}
-\caption{Required today.}
-\label{fig:first-or-zero-required}
 \end{subfigure}
 \hfill
 \begin{subfigure}[t]{0.45\textwidth}
@@ -200,83 +138,45 @@ fn first_or_zero(xs: List(Int)) -> Int {
 }
 \end{lstlisting}
 \end{codebox}
-\caption{What we would like to write.}
-\label{fig:first-or-zero-desired}
-\end{subfigure}
-\caption{Information learned by matching a value. The outer case expression
-already rules out \texttt{[]}.}
+\caption{A fact learned by matching.}
 \label{fig:first-or-zero}
+\end{subfigure}
+\caption{Two programs that are safe but rejected today: the second case
+expression of each needs an extra, unreachable branch.}
+\label{fig:examples}
 \end{figure}
-
-\subsection{Related Work}\label{related-work}
-
-Recovering this information has been studied for Haskell. Catch
-\autocite{mitchell2008notallpatterns} verifies whole Haskell programs by
-tracking the constructors each value may take. Being interprocedural, it must
-compute a fixpoint over recursive functions, so its abstract domain of
-\emph{multipatterns} is finite: a multipattern describes the outermost
-constructor of a value and summarises all of its recursive fields with a single
-shared pattern. This limits precision; for instance, it cannot express that a
-list has at least two elements.
-
-\textcite{jones2021intensional} address the scalability of Catch with
-\emph{intensional datatype refinement}, a type-based approach to the same
-problem. Refinements are drawn from a fixed, finite set determined by each
-datatype's definition, restricting which constructors may occur in a value,
-which makes inference compositional and fast enough for large Haskell
-programs. The price is again precision: the refinement of a recursive type
-applies uniformly to its recursive occurrences, so, like multipatterns, it
-cannot distinguish a list of one element from a longer one.
-
-GHC's coverage checker, proposed by \textcite{graf2020loweryourguards}, refines
-what is known about a value along each path of a match, including negative
-information such as ``\texttt{x} is not \texttt{Nothing}''. This is enough for
-\texttt{first\_or\_zero}. However, it deliberately forgoes semantic analysis of
-expressions, so it cannot track values flowing out of a case expression, as in
-\texttt{main}.
 
 \subsection{Our Approach}\label{our-approach}
 
-We propose extending the Gleam compiler with intraprocedural forward abstract
-interpretation of function bodies. The analysis we define works on the abstract
-domain of sets of patterns and uses control sensitivity in case expressions.
+We extend the compiler with an intraprocedural, forward abstract interpretation
+of function bodies, whose abstract values are \emph{sets of patterns}. Case
+expressions join the values of their branches, so \texttt{a} in
+\texttt{main} is $\{ \texttt{[0]}, \texttt{[1]} \}$, fully covered by
+\texttt{[n]}. They are also control sensitive: each branch subtracts the
+patterns of the earlier ones from the scrutinee, so \texttt{xs} is non-empty in
+the second branch of \texttt{first\_or\_zero}, and \texttt{[x, ..\_]} is
+exhaustive.
 
-In \texttt{main}, the first case expression gives \texttt{a} the set
-$\{ \texttt{[0]}, \texttt{[1]} \}$, the join of the values produced by its two
-branches. Both patterns are lists of exactly one element, so they are covered
-by \texttt{[n]}, and the catch-all branch is unreachable.
+The domain has infinite height, but this is harmless: Gleam has no loops and
+we do not analyse across functions, so the control-flow graph is acyclic and no
+fixpoint is ever computed.
 
-In \texttt{first\_or\_zero}, nothing is known about \texttt{xs} at the start of
-the function. Control sensitivity removes the values matched by earlier
-branches from what is known about the scrutinee, so in the second branch
-\texttt{xs} is a non-empty list, and \texttt{[x, ..\_]} alone is exhaustive.
+\subsection{Related Work}\label{related-work}
 
-The abstract domain has infinite height. However, currently, there is no need
-for it to be finite, as we never compute a fixpoint: Gleam has no loops, so the
-control-flow graph of a function body is acyclic, and each abstract state
-depends only on the state of the statement preceding it. This lets us keep
-the precision that Catch and intensional datatype refinement give up.
+Catch \autocite{mitchell2008notallpatterns} and intensional datatype refinement
+\autocite{jones2021intensional} solve the same problem for Haskell, but
+interprocedurally. To guarantee a fixpoint, both use finite domains that
+summarise all recursive fields of a value with one description, so neither can
+tell a one-element list from a longer one. GHC's coverage checker
+\autocite{graf2020loweryourguards} tracks what each branch learns about a
+value, enough for \texttt{first\_or\_zero}, but does not evaluate expressions,
+so it cannot handle \texttt{main}. Our analysis handles both, without losing
+precision on recursive types.
 
-The rest of the report is organised as follows:
-
-\begin{itemize}
-    \item \Cref{analysis} formalises the analysis on MiniGleam, a core subset
-        of Gleam. It defines the abstract domain of sets of patterns with its
-        subtraction, intersection and projection operations, relates it to the
-        concrete domain of sets of values, and gives the transfer function and
-        abstract evaluation, including the control-sensitive rule for case
-        expressions.
-    \item \Cref{implementation} describes how the analysis is implemented in
-        the \texttt{exhaustiveness} module of the Gleam compiler: the
-        representation of abstract values, the widening that bounds their size,
-        and how missing-pattern errors are deferred until the analysis of the
-        function body can rule them out.
-    \item \Cref{evaluation} evaluates the analysis on 3,618 Gleam projects from
-        GitHub, introducing the Average Pattern Reduction metric, measuring the
-        compile-time overhead, and showing examples of patterns in real
-        projects that the analysis proves unreachable.
-    \item \Cref{ai-use} reflects on how AI tools were used during the project.
-\end{itemize}
+\paragraph{Outline.} \Cref{analysis} formalises the analysis on MiniGleam, a
+core subset of Gleam; \Cref{implementation} describes its implementation in
+the Gleam compiler; \Cref{evaluation} evaluates it on 3,618 Gleam projects; and
+\Cref{ai-use} reflects on our use of AI tools.
 
 \clearpage
 \section{Analysis}\label{analysis}
@@ -355,7 +255,7 @@ We proceed by defining some operations on abstract patterns:
         values that match the $i$-th argument of $\pi$.
 \end{itemize}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract pattern subtractions} \hfill $\boxed{\setminus : \pi \times \pi \to \textit{Val}}$
 \small
 $$
@@ -367,12 +267,12 @@ C(\pi_1, \dots, \pi_n) \setminus C(\rho_1, \dots, \rho_n) & = \{ C(\pi_1, \dots,
 \pi \setminus \rho & = \{ \pi \} & \text{otherwise} \\
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
 When $\textit{cons}(C)$ is infinite, the wildcard cannot be split, so we
 conservatively keep $\_$.
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract pattern intersection} \hfill $\boxed{\sqcap : \pi \times \pi \to \textit{Val}}$
 $$
 \begin{aligned}
@@ -382,9 +282,9 @@ C(\pi_1, \dots, \pi_n) \sqcap C(\rho_1, \dots, \rho_n) & = \{ C(\theta_1, \dots,
 \pi \sqcap \rho & = \emptyset & \text{otherwise}
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract pattern projection} \hfill $\boxed{\cdot |_i : \pi \to \textit{Val}}$
 $$
 \begin{aligned}
@@ -392,11 +292,11 @@ $$
 C(\pi_1, \dots, \pi_n)|_i & = \{ \pi_i \}
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
 We now lift the operations to abstract values.
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract value subtraction} \hfill $\boxed{\setminus : \textit{Val} \times \textit{Val} \to \textit{Val}}$
 $$
 \begin{aligned}
@@ -404,21 +304,21 @@ P \setminus \emptyset & = P \\
 P \setminus \{ \rho_1, \dots, \rho_n \} & = (\bigcup_{\pi \in P} \pi \setminus \rho_1) \setminus \{ \rho_2, \dots, \rho_n \}
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract value intersection} \hfill $\boxed{\sqcap : \textit{Val} \times \textit{Val} \to \textit{Val}}$
 $$
 P \sqcap Q = \bigcup_{\pi \in P, \rho \in Q} \pi \sqcap \rho
 $$
-\end{minipage}
+\end{defbox}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract value projection} \hfill $\boxed{\cdot |_i : \textit{Val} \to \textit{Val}}$
 $$
 P|_i = \bigcup_{\pi \in P} \pi|_i
 $$
-\end{minipage}
+\end{defbox}
 
 Although we use $\sqcap$ as a symbol for representing intersection of abstract
 values this does not necessarily correspond to a greatest lower bound operator
@@ -432,26 +332,26 @@ $$
 \textit{CVal} = \mathcal P(v)
 $$
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract pattern concretization} \hfill $\boxed{\gamma : \pi \to \textit{CVal}}$
 $$
 \gamma(\pi) = \{ v \mid \textit{matches}(v, \pi) \}
 $$
-\end{minipage}
+\end{defbox}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract value concretization} \hfill $\boxed{\gamma : \textit{Val} \to \textit{CVal}}$
 $$
 \gamma(P) = \bigcup_{\pi \in P} \gamma(\pi)
 $$
-\end{minipage}
+\end{defbox}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Abstract value equivalence} \hfill $\boxed{\equiv : \textit{Val} \times \textit{Val}}$
 $$
 \dfrac{\gamma(P) = \gamma(Q)}{P \equiv Q}
 $$
-\end{minipage}
+\end{defbox}
 
 We need this semantic notion of equivalence because the syntactic one may be too
 strict. Take for example the two abstract values $\{ \_ \}$ and
@@ -471,7 +371,7 @@ sequences of statements are linear. This gives us two advantages:
         \textit{eval}.
 \end{itemize}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Transfer function} \hfill $\boxed{t : \textit{State} \times s \to \textit{State}}$
 $$
 \begin{aligned}
@@ -481,9 +381,9 @@ t(\sigma, \textit{let assert } p = e) & = \textit{bind}(\sigma, \textit{eval}(\s
 t(\sigma, s) & = \sigma & \text{otherwise} \\
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Expression abstract evaluation} \hfill $\boxed{\textit{eval} : \textit{State} \times e \to \textit{Val}}$
 $$
 \begin{aligned}
@@ -494,7 +394,7 @@ $$
 \textit{eval}(\sigma, \{ s_1, \dots, s_n, e \}) & = \textit{eval}(\cdot, e) \circ t(\cdot, s_n) \circ \dots \circ t(\cdot, s_2)(t(\sigma, s_1)) \\
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
 As anticipated before, control sensitivity happens in the equation for the
 case expression. There, we refine the patterns of $e$ to only contain patterns
@@ -506,7 +406,7 @@ Two expressions are definitely the same if they abstractly evaluate to a
 concrete value singleton. Two expressions are definitely not the same if their
 intersection is the empty set. In any other case we cannot say anything.
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Branch abstract evaluation} \hfill $\boxed{\textit{branch} : \textit{State} \times e \times \textit{Val} \times p \times e \to \textit{Val}}$
 $$
 \begin{aligned}
@@ -514,13 +414,13 @@ $$
 \textit{branch}(\sigma, e, P, p_i, e_i) & = \begin{cases} \textit{eval}(\textit{bind}(\sigma, P, p_i), e_i) & \text{if } P \not \equiv \emptyset \\ \emptyset & \text{otherwise} \end{cases} & \text{otherwise}
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
 When the scrutinee is a variable $x$, binding $p_i \textit{ as } x$ refines $x$
 to $P$ inside the branch. If  $P \equiv \emptyset$ the branch is not reachable,
 therefore it should not contribute to the result.
 
-\begin{minipage}{\textwidth}
+\begin{defbox}
 \textbf{Binding} \hfill $\boxed{\textit{bind} : \textit{State} \times \textit{Val} \times p \to \textit{State}}$
 $$
 \begin{aligned}
@@ -530,7 +430,7 @@ $$
 \textit{bind}(\sigma, P, C(p_1, \dots, p_n)) & = \textit{bind}(\cdot, P|_n, p_n) \circ \dots \circ \textit{bind}(\cdot, P|_2, p_2)(\textit{bind}(\sigma, P|_1, p_1)) \\
 \end{aligned}
 $$
-\end{minipage}
+\end{defbox}
 
 
 Let's take $\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. It holds that:
@@ -547,126 +447,82 @@ Let's take $\textit{case } e \{ p_1 \mapsto e_1, \dots, p_n \mapsto e_n \}$. It 
 
 \section{Abstract Interpretation Implementation}\label{implementation}
 
-The Gleam compiler is split into several Rust crates. Our extension lives in
-\texttt{compiler-core}, the crate holding the side-effect-free part of the
-compiler, and in particular in its \texttt{exhaustiveness} module, which
-already implements the exhaustiveness check. We add two files to it:
-\texttt{abstract\_value.rs}, which implements the abstract domain
-(\Cref{abstract-domain-implementation}), and \texttt{analysis.rs}, which
-implements the abstract interpretation and connects it to the existing check
-(\Cref{abstract-interpretation-implementation}).
+The analysis lives in the \texttt{exhaustiveness} module of the Gleam
+compiler's \texttt{compiler-core} crate, in two new files:
+\texttt{abstract\_value.rs} (the domain) and \texttt{analysis.rs} (the
+interpreter).
 
-\subsection{Abstract Domain Implementation} \label{abstract-domain-implementation}
-
-The abstract domain of \Cref{abstract-domain-definition} is implemented by
-three structures:
-
-\begin{itemize}
-    \item \texttt{AbsPattern}, the abstract pattern $\pi$, with variants for
-        custom type constructors, tuples, lists, and integer, float and string
-        literals;
-    \item \texttt{AbstractValue}, the abstract value, which implements union,
-        intersection ($\sqcap$) and projection; and
-    \item \texttt{Subtractor}, which implements subtraction ($\setminus$).
-\end{itemize}
-
-Subtraction is the only operation that needs to know about types: splitting a
-wildcard requires the constructors of its type, $\textit{cons}(C)$ in
-\Cref{abstract-domain-definition}. For this reason \texttt{Subtractor} holds
-the type checker's \texttt{Environment}. Wildcards are split only for custom
-types, tuples and lists; literals are treated as constructors of a type with
-infinitely many constructors, so a wildcard of an \texttt{Int}, \texttt{Float}
-or \texttt{String} type is never split.
-
-\paragraph{Normalisation.} To make $\equiv$ as precise as possible, every
-abstract value is kept in normal form: duplicate patterns are removed, and any
-value containing $\_$ is reduced to $\{ \_ \}$. For example,
-$\{ \_, \textit{True} \}$ becomes $\{ \_ \}$.
-
-\paragraph{Widening.} Since the analysis computes no fixpoint, the domain does
-not need to be finite. Abstract values can still grow exponentially, however,
-through the cartesian products in the evaluation of constructors and in
-$\sqcap$. We therefore bound their size to 64 patterns: a union exceeding the
-bound is widened to $\{ \_ \}$, while $P \sqcap Q$ and $P \setminus Q$ are
-widened to $P$. Both are sound, since $P \sqcap Q$ and $P \setminus Q$ are
-included in $P$.
-
-\paragraph{Unsupported patterns.} Some Gleam patterns, such as string
-prefixes and bit arrays, have no corresponding abstract pattern. They are
-converted in one of two ways, depending on which side of an operation they
-appear on:
-
-\begin{itemize}
-    \item \texttt{over\_approximation} replaces them with $\_$, and is used for
-        the arguments of $\sqcap$, where a larger pattern keeps more values;
-    \item \texttt{under\_approximation} fails on them, and is used for the
-        right argument of $\setminus$, where a failed conversion means that
-        nothing is subtracted.
-\end{itemize}
-
-\subsection{Abstract Interpretation Implementation} \label{abstract-interpretation-implementation}
-
-\paragraph{Integration with the exhaustiveness check.} The type checker
-compiles each case expression and \textit{let} into a decision tree, which
-detects missing and unreachable patterns. Instead of reporting missing patterns
-immediately, we now record them in a \texttt{DeferredChecks} structure, indexed
-by location. Once a function body has been typed,
-\texttt{analyse\_function\_body} walks it once and reports only the errors the
-analysis cannot rule out.
-
-\paragraph{The analyser.} The \texttt{Analyser} structure implements the
-functions of \Cref{abstract-interpretation-definition}, as shown in
-\Cref{tab:analyser}. The abstract state is a persistent hash map, so it can be
-cloned cheaply for each branch. Variables are keyed by their definition
-location, which makes shadowing a non-issue, and a variable missing from the
-state is taken to be $\{ \_ \}$.
-
-\begin{table}[htbp]
+\begin{figure}[htbp]
 \centering
-\begin{tabular}{ll}
-\toprule
-\textbf{Definition} & \textbf{Implementation} \\
-\midrule
-$t$ & \texttt{statement}, \texttt{refine\_with\_assert} \\
-$\textit{eval}$ (any expression) & \texttt{eval} \\
-$\textit{eval}$ (blocks) & \texttt{eval\_statements} \\
-$\textit{eval}$ (case expressions), $\textit{branch}$ & \texttt{case} \\
-$\textit{bind}$ & \texttt{bind} \\
-\bottomrule
-\end{tabular}
-\caption{Correspondence between the definition and \texttt{Analyser}.}
-\label{tab:analyser}
-\end{table}
+\begin{tikzpicture}[
+    node distance=6mm and 8mm,
+    phase/.style={draw, rounded corners, align=center, font=\small,
+        minimum height=15mm, text width=30mm, inner sep=4pt},
+    result/.style={phase, fill=gray!10},
+    arr/.style={-Stealth, thick}]
+  \node[phase] (tc) {\textbf{Type checking}\\[2pt] decision tree per \textit{case} and \textit{let}};
+  \node[phase, right=of tc] (dc) {\textbf{Deferred checks}\\[2pt] missing patterns and reachable clauses, by location};
+  \node[phase, right=of dc, text width=38mm] (ai) {\textbf{Abstract interpretation}\\[2pt] \texttt{analyse\_function\_body}};
+  \node[result, above right=-4mm and 9mm of ai] (rep) {\textbf{Diagnostics}\\[2pt] errors not ruled out, unreachable warnings};
+  \node[result, below right=-4mm and 9mm of ai] (cg) {\textbf{Code generation}\\[2pt] missing cases panic};
+  \draw[arr] (tc) -- (dc);
+  \draw[arr] (dc) -- (ai);
+  \draw[arr] (ai.east) -- ++(4mm,0) |- (rep.west);
+  \draw[arr] (ai.east) -- ++(4mm,0) |- (cg.west);
+\end{tikzpicture}
+\caption{Phases of the analysis within the Gleam compiler.}
+\label{fig:pipeline}
+\end{figure}
 
-\paragraph{Case expressions.} For each pattern $p_i$, the value of the
-scrutinee is intersected with the over-approximation of $p_i$, after
-subtracting the under-approximations of the preceding patterns $p_j$, $j < i$.
-Using the two conversions in this way keeps both operations sound. If the
-refined value is $\emptyset$ but the decision tree considers $p_i$ reachable,
-we emit an unreachable pattern warning.
+\paragraph{Pipeline.} As shown in \Cref{fig:pipeline}, the existing check compiles each \textit{case} and
+\textit{let} into a decision tree. Instead of reporting missing patterns, we
+record them in a \texttt{DeferredChecks} map, keyed by location, together with
+the clauses the tree finds reachable.
+After a function body is typed, \texttt{analyse\_function\_body} interprets it
+once and reports only the errors it cannot rule out, plus an unreachable
+pattern warning for each branch the decision tree deems reachable but the
+analysis refines to $\emptyset$. Since \textit{case} expressions reaching code
+generation may now be non-exhaustive, the missing cases the analysis rules out
+compile to a runtime panic, a safety net should the analysis or an external
+function break its assumptions.
 
-\paragraph{From MiniGleam to Gleam.} To support the whole language, the
-implementation extends the definition as follows:
+\paragraph{Domain.} \texttt{AbsPattern} represents $\pi$ (constructors,
+tuples, lists and \texttt{Int}/\texttt{Float}/\texttt{String} literals);
+\texttt{AbstractValue} implements union, $\sqcap$ and $\cdot|_i$; and
+\texttt{Subtractor} implements $\setminus$, holding the type
+\texttt{Environment} to compute $\textit{cons}(C)$ when splitting a wildcard.
+Literal types have infinitely many constructors, so their wildcards are never
+split. Three further choices keep the domain precise, tractable and sound:
 
 \begin{itemize}
-    \item tuples are treated as values of a product type with a single
-        constructor;
-    \item clauses with guards are never subtracted, since the guard might
-        fail;
-    \item \texttt{panic} and \texttt{todo} evaluate to $\emptyset$, as they
-        never produce a value;
-    \item function calls, arithmetic and record accesses evaluate to
-        $\{ \_ \}$; and
-    \item anonymous functions are analysed in the state at their definition,
-        which is sound since variables are immutable.
+    \item \emph{Normalisation}: values are deduplicated and any value
+        containing $\_$ becomes $\{ \_ \}$, making $\equiv$ more precise.
+    \item \emph{Bounding}: no fixpoint is computed, but cartesian products can
+        blow up, so values are capped at 64 patterns: an oversized union
+        widens to $\{ \_ \}$, and $P \sqcap Q$, $P \setminus Q$ widen to $P$,
+        which is sound as both are included in $P$.
+    \item \emph{Approximation}: patterns with no abstract counterpart (string
+        prefixes, bit arrays) are over-approximated to $\_$ as arguments of
+        $\sqcap$, and make the under-approximation fail as the right argument
+        of $\setminus$, so that nothing is subtracted.
 \end{itemize}
 
-\paragraph{Code generation.} Code generation previously assumed that every case
-expression reaching it is exhaustive. Since this no longer holds, branches the
-analysis rules out now compile to a runtime panic.
+\paragraph{Interpreter.} \texttt{Analyser} implements the equations of
+\Cref{abstract-interpretation-definition}: $t$ as \texttt{statement} and
+\texttt{refine\_with\_assert}, $\textit{eval}$ as \texttt{eval} and
+\texttt{eval\_statements}, $\textit{branch}$ as \texttt{case}, and
+$\textit{bind}$ as \texttt{bind}. The state is a persistent hash map, cheap to
+clone per branch, keyed by definition location so that shadowing is
+irrelevant; unknown variables default to $\{ \_ \}$.
+
+\paragraph{Beyond MiniGleam.} Full Gleam needs a few extra rules: tuples are a
+single-constructor product type; guarded clauses are never subtracted, as the
+guard may fail; \texttt{panic} and \texttt{todo} evaluate to $\emptyset$;
+calls, arithmetic and record accesses evaluate to $\{ \_ \}$; and anonymous
+functions are analysed in their defining state, which is sound since variables
+are immutable.
 
 \section{Evaluation and Experimentation}\label{evaluation}
-\subsection{Dataset}
 
 We report results for 3,618 Gleam repository snapshots from GitHub with
 complete APR measurements.
@@ -887,7 +743,6 @@ workers on the same server.
   \end{tabular}
 \end{table}
 
-\clearpage
 \subsection{Examples of newly unreachable patterns}
 \label{sec:unreachable-examples}
 
@@ -942,7 +797,6 @@ case operator {
 }
 \end{lstlisting}
 
-\newpage
 \subsubsection{Arc rules out one alternative of an or-pattern}
 
 Arc evaluates a module's dependencies before running its body. If a
