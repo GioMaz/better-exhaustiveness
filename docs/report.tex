@@ -534,29 +534,19 @@ separately for each repository snapshot or dependency version.
 
 \subsection{Measuring pattern reduction}
 
-The baseline Gleam compiler already detects some unreachable patterns.
-We call a pattern \emph{newly unreachable} when our analysis flags it as
-unreachable and the baseline compiler misses it.
+A pattern is \emph{newly unreachable} if our analysis flags it and the
+baseline compiler misses it. A case's pattern reduction is the percentage
+of its original alternatives that are newly unreachable, or 0\% if there
+are none.
 
-We introduced a metric called Average Pattern Reduction (APR). For each
-case expression, its pattern reduction is the number of newly unreachable
-alternatives divided by the original number of alternatives. Cases with no
-newly unreachable alternatives contribute 0\%.
+Average Pattern Reduction (APR) averages these percentages. Case-weighted
+APR gives each measured case equal weight. Project-weighted APR first
+averages the cases within each project, then gives each project's average
+equal weight.
 
-Case-weighted APR is the arithmetic mean of the pattern reduction
-percentages across all measured case expressions in the dataset. Each
-case contributes equally to this average. A project with twice as many
-measured cases therefore has twice the weight in the overall average.
-
-Project-weighted APR is calculated in two steps. First, we average the
-pattern reduction percentages of the measured cases within each project
-to obtain that project's APR. Then we take the arithmetic mean of those
-project APRs. Each project contributes equally to the final average,
-regardless of how many measured cases it contains. For example, one project has a single case with two alternatives, one of
-which is newly unreachable. Its APR is 50\%. Another project has nine cases
-with no findings, so its APR is 0\%. Case-weighted APR is 5\% because we
-average 50\% and nine zeros across ten cases. Project-weighted APR is 25\%
-because we average 50\% and 0\% across the two projects.
+If one project has a single case with 50\% reduction and another has nine
+cases with 0\% reduction, case-weighted APR is 5\% across the ten cases and
+project-weighted APR is 25\% across the two projects.
 
 \subsection{Benchmark results}
 
@@ -749,7 +739,10 @@ These measurements include dependency compilation. We used debug builds
 for the compilers, ran the baseline first, and ran multiple benchmark
 workers on the same server.
 
-\begin{table}[htbp]
+\Cref{fig:compiler-check-times} breaks down the timing results by the number
+of indexed cases per package.
+
+\begin{figure}[htbp]
   \centering
   \begin{tabular}{@{}lrrr@{}}
     \toprule
@@ -763,16 +756,17 @@ workers on the same server.
     All packages & 1,185 & \(+0.79\) & \(1.042\times\) \\
     \bottomrule
   \end{tabular}
-\end{table}
+  \caption{Median check time differences and ratios by indexed case count.}
+  \label{fig:compiler-check-times}
+\end{figure}
 
-\begin{samepage}
 We measured the size change after removing one newly unreachable
-alternative and rebuilding with the analysis compiler.
+alternative and rebuilding with the analysis compiler (\Cref{fig:compiler-output-sizes}).
 The totals cover 1,177 of 1,185 packages and include repeated dependency
 edits. The remaining eight packages failed.
 
-\noindent\makebox[\linewidth][c]{%
-  \small
+\begin{figure}[htbp]
+  \centering
   \begin{tabular}{@{}lrrr@{}}
     \toprule
     Output & Packages & Net change (lines) & Net change (bytes) \\
@@ -782,9 +776,11 @@ edits. The remaining eight packages failed.
     Compiled BEAM & 932 & \textemdash & \(-229{,}688\) \\
     Generated JavaScript & 245 & \(+194\) & \(+4{,}533\) \\
     \bottomrule
-  \end{tabular}%
-}
-\end{samepage}
+  \end{tabular}
+  \caption{Net changes in source and compiler output size after removing
+  one newly unreachable alternative per package.}
+  \label{fig:compiler-output-sizes}
+\end{figure}
 
 \subsubsection{Sensitivity to the widening limit}
 \label{sec:widening-limit-benchmark}
@@ -795,16 +791,13 @@ Packages with identical contents and dependencies shared a result.
 
 We checked each distinct package at the default limit of 64 using pinned
 source and verified dependencies. A package advanced to the next limit
-only if it triggered widening at the current limit. \Cref{tab:widening-limits}
+only if it triggered widening at the current limit. \Cref{fig:widening-limits}
 shows the coverage at each limit. Across the 5,357,205 indexed cases in the
 full measured cohort, the higher limits added zero unreachable-pattern
 warnings and removed zero existing warnings.
 
-\begin{table}[htbp]
+\begin{figure}[htbp]
   \centering
-  \caption{Widening checks and changes in unreachable-pattern warnings
-  relative to the default limit of 64.}
-  \label{tab:widening-limits}
   \begin{tabular}{@{}rrrrr@{}}
     \toprule
     Limit (patterns) & Distinct inputs checked & Package instances covered
@@ -815,7 +808,10 @@ warnings and removed zero existing warnings.
     256 & 3,494 & 3,875 & 0 & 0 \\
     \bottomrule
   \end{tabular}
-\end{table}
+  \caption{Widening checks and changes in unreachable-pattern warnings
+  relative to the default limit of 64.}
+  \label{fig:widening-limits}
+\end{figure}
 
 \subsection{Examples of newly unreachable patterns}
 \label{sec:unreachable-examples}
@@ -851,6 +847,7 @@ let prop_type = case fields {
 \label{fig:glendix-snippet}
 \end{figure}
 
+\clearpage
 \subsubsection{Glimpse tracks the operator through two callbacks}
 
 Glimpse handles the pipe operator before typechecking the operands of
@@ -912,6 +909,7 @@ case dep_result {
 \label{fig:arc-snippet}
 \end{figure}
 
+\clearpage
 \subsubsection{SQLode proves a list is nonempty across nested cases}
 
 SQLode falls back to token-based column inference when the list of
@@ -1006,9 +1004,13 @@ analysis, and debugging and testing it on real Gleam projects.
 
 \subsection{Validation of AI-Generated Code}
 
-We worked human-in-the-loop: we defined the theory, had the agents plan
-and write the code, then reviewed it with them, pair-programming style,
-until the implementation was complete.
+We developed the analysis using a human-in-the-loop (HITL) approach. We first
+defined the theoretical foundations of our framework, then used the agents’
+planning capabilities to turn those foundations into implementation tasks.
+After the agents generated the code, we reviewed it in a workflow similar to
+pair programming, identifying potential errors and discussing them with the
+agents. Through successive rounds of review and revision, we refined the code
+and completed the implementation.
 
 \clearpage
 \printbibliography[title=References]
