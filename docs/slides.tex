@@ -285,18 +285,18 @@ fn f(abc: ABC) {
   \begin{itemize}
     \setlength{\itemsep}{1em}
     \item \textbf{Where did the analysis find more?}\\
-      \hl{575 of 3,618 measured repositories (15.9\%)} had newly unreachable patterns.\\
+      \hl{1,164 of 6,527 measured repositories (17.8\%)} had newly unreachable patterns.\\
       \smallskip
       {\small Baseline Gleam missed these patterns. We found them in project code only
-      (81), dependencies only (476), or both (18).}
+      (147), dependencies only (979), or both (38).}
     \item \textbf{How much could we remove?}\\
-      The analysis flagged alternatives in \hl{about 1 in 3,500} indexed cases.\\
+      The analysis flagged alternatives in about 1 in 3,122 indexed cases.\\
       \smallskip
-      {\small In those cases, it flagged 31.5\% of alternatives on average.}
+      {\small In those cases, it flagged \hl{34.4\%} of alternatives on average.}
     \item \textbf{What did it cost?}\\
-      Median check time increased by \hl{4.3\%} ($+0.68$ s median difference).\\
+      Median paired check time increased by \hl{4.2\%} ($+0.79$ s median difference).\\
       \smallskip
-      {\small Paired debug compiler checks on 580 packages from repositories with
+      {\small Paired debug compiler checks on 1,185 packages from repositories with
       findings, including dependency compilation.}
   \end{itemize}
 \end{frame}
@@ -314,42 +314,39 @@ fn f(abc: ABC) {
 \begin{frame}{Where Did the Findings Come From?}
   \centering
   \begin{tikzpicture}[
-    x=0.57cm, y=0.016cm,
+    x=0.54cm, y=0.0051cm,
     heading/.style={anchor=south west, inner sep=0pt, font=\small\bfseries,
       text=gleamaubergine},
     input/.style={anchor=east, font=\footnotesize, inner sep=2pt},
     output/.style={anchor=west, font=\footnotesize, inner sep=2pt},
   ]
-    \SankeyBand{3.62}{13.10}{0}{-7}{199}{gleamaubergine!18}
-    \SankeyBand{3.62}{8.30}{-199}{-241}{18}{gleampink!65}
-    \SankeyBand{3.62}{8.30}{-238}{-259}{20}{gleampink}
-    \SankeyBand{3.62}{13.10}{-279}{-299}{29}{gleamaubergine!18}
-    \SankeyBand{8.44}{13.10}{-241}{-220}{1}{gleamaubergine}
-    \SankeyBand{8.44}{13.10}{-242}{-246}{37}{gleampink!55}
+    \SankeyBand{3.62}{13.10}{0}{-10}{413}{gleamaubergine!18}
+    \SankeyBand{3.62}{8.30}{-413}{-527}{41}{gleampink!65}
+    \SankeyBand{3.62}{8.30}{-527}{-568}{21}{gleampink}
+    \SankeyBand{3.62}{8.30}{-621}{-589}{2}{gleampink!65}
+    \SankeyBand{3.62}{13.10}{-623}{-705}{329}{gleamaubergine!18}
+    \SankeyBand{8.44}{13.10}{-527}{-496}{1}{gleamaubergine}
+    \SankeyBand{8.44}{13.10}{-528}{-569}{63}{gleampink!55}
 
-    \fill[gleamaubergine] (3.48,0) rectangle (3.62,-217);
-    \fill[gleamaubergine] (3.48,-238) rectangle (3.62,-258);
-    \fill[gleamaubergine] (3.48,-279) rectangle (3.62,-308);
-    \fill[gleamaubergine] (8.30,-241) rectangle (8.44,-279);
-    \fill[gleamaubergine] (13.10,-7) rectangle (13.24,-206);
-    \fill[gleamaubergine] (13.10,-220) rectangle (13.24,-221);
-    \fill[gleampink!65!gleamaubergine] (13.10,-246) rectangle (13.24,-283);
-    \fill[gleamaubergine] (13.10,-299) rectangle (13.24,-328);
+    \fill[gleamaubergine] (3.48,0) rectangle (3.62,-454);
+    \fill[gleamaubergine] (3.48,-527) rectangle (3.62,-548);
+    \fill[gleamaubergine] (3.48,-621) rectangle (3.62,-952);
+    \fill[gleamaubergine] (8.30,-527) rectangle (8.44,-591);
+    \fill[gleamaubergine] (13.10,-10) rectangle (13.24,-423);
+    \fill[gleamaubergine] (13.10,-496) rectangle (13.24,-497);
+    \fill[gleampink!65!gleamaubergine] (13.10,-569) rectangle (13.24,-632);
+    \fill[gleamaubergine] (13.10,-705) rectangle (13.24,-1034);
 
-    \node[heading] at (3.48,16) {266 pinned locations};
-    \node[heading] at (13.10,16) {229 distinct sites};
-    \node[input] at (3.40,-108.5)
-      {\shortstack[r]{\textbf{Project-owned code}\\217 occurrences, 217 locations}};
-    \node[input] at (3.40,-248)
-      {\shortstack[r]{\textbf{Mist dependency}\\475 occurrences, 20 locations}};
-    \node[input] at (3.40,-293.5)
-      {\shortstack[r]{\textbf{Other dependencies}\\42 occurrences, 29 locations}};
-    \node[above, font=\footnotesize\bfseries, text=gleamaubergine, inner sep=2pt]
-      at (8.37,-233) {38 copies of Mist's fallback};
-    \node[output] at (13.31,-106.5) {199 other project-owned sites};
-    \node[output] at (13.31,-220.5) {1 Mist fallback site};
-    \node[output] at (13.31,-264.5) {37 duplicate locations grouped};
-    \node[output] at (13.31,-313.5) {29 sites in other dependencies};
+    \node[heading] at (3.48,24) {806 pinned locations};
+    \node[heading] at (13.10,24) {743 distinct sites};
+    \node[input] at (3.40,-227) {\shortstack[r]{\textbf{Project-owned code}\\454 occurrences, 454 locations}};
+    \node[input] at (3.40,-537.5) {\shortstack[r]{\textbf{Mist dependency}\\990 occurrences, 21 locations}};
+    \node[input] at (3.40,-786.5) {\shortstack[r]{\textbf{Other dependencies}\\369 occurrences, 331 locations}};
+    \node[above,font=\footnotesize\bfseries,text=gleamaubergine] at (8.37,-515) {64 copies of Mist's fallback};
+    \node[output] at (13.31,-216.5) {413 other project-owned sites};
+    \node[output] at (13.31,-496.5) {1 Mist fallback site};
+    \node[output] at (13.31,-600.5) {63 duplicate locations grouped};
+    \node[output] at (13.31,-869.5) {329 other dependency sites};
   \end{tikzpicture}
 \end{frame}
 
@@ -359,7 +356,7 @@ fn f(abc: ABC) {
   \medskip
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.48\textwidth}
-      \textbf{Required by baseline Gleam}
+      \textbf{Original case}
       \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 let prop_type = case fields {
   [_, ui.SelectField(_, t), ..] -> t
