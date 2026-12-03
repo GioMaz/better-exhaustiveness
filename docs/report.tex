@@ -175,7 +175,7 @@ precision on recursive types.
 
 \paragraph{Outline.} \Cref{analysis} formalises the analysis on MiniGleam, a
 core subset of Gleam; \Cref{implementation} describes its implementation in
-the Gleam compiler; \Cref{evaluation} evaluates it on 3,618 Gleam projects; and
+the Gleam compiler; \Cref{evaluation} evaluates it on 6,527 Gleam projects; and
 \Cref{ai-use} reflects on our use of AI tools.
 
 \clearpage
@@ -524,8 +524,13 @@ are immutable.
 
 \section{Evaluation and Experimentation}\label{evaluation}
 
-We report results for 3,618 Gleam repository snapshots from GitHub with
-complete APR measurements.
+The benchmark attempted to process 8,562 snapshots of Gleam repositories
+on GitHub. Of these runs, 7,611 completed and 951 were unsuccessful.
+
+We count cases in each package's source code, tests and dependencies.
+We count a shared dependency's cases once per package, so two packages
+can report two occurrences at the same source location. We count locations
+separately for each repository snapshot or dependency version.
 
 \subsection{Measuring pattern reduction}
 
@@ -534,30 +539,40 @@ We call a pattern \emph{newly unreachable} when our analysis flags it as
 unreachable and the baseline compiler misses it.
 
 We introduced a metric called Average Pattern Reduction (APR). For each
-case expression, we divide the number of newly unreachable alternatives
-by the original number of alternatives. We then average these percentages
-across the measured cases, including those with no candidates for removal.
+case expression, its pattern reduction is the number of newly unreachable
+alternatives divided by the original number of alternatives. Cases with no
+newly unreachable alternatives contribute 0\%.
 
-\begin{quote}
-\textbf{For example,} one project has a single case with two alternatives, one of
+Case-weighted APR is the arithmetic mean of the pattern reduction
+percentages across all measured case expressions in the dataset. Each
+case contributes equally to this average. A project with twice as many
+measured cases therefore has twice the weight in the overall average.
+
+Project-weighted APR is calculated in two steps. First, we average the
+pattern reduction percentages of the measured cases within each project
+to obtain that project's APR. Then we take the arithmetic mean of those
+project APRs. Each project contributes equally to the final average,
+regardless of how many measured cases it contains. For example, one project has a single case with two alternatives, one of
 which is newly unreachable. Its APR is 50\%. Another project has nine cases
 with no findings, so its APR is 0\%. Case-weighted APR is 5\% because we
 average 50\% and nine zeros across ten cases. Project-weighted APR is 25\%
 because we average 50\% and 0\% across the two projects.
-\end{quote}
 
 \subsection{Benchmark results}
 
-Of the 3,618 measured projects, \textbf{575 (15.9\%)} had at least one newly
-unreachable pattern. The benchmark recorded that 99 of those had findings
-in their own code, including 18 that also had findings in dependencies,
-while the remaining 476 had them only in dependencies. Across all projects
-we found 217 unique pinned locations in project-owned code and 49 in
-dependencies.
+The APR analysis uses the 6,527 snapshots with complete measurements.
+Of the 1,084 completed runs excluded from the analysis, 1,080 had
+partial or unavailable measurements and 4 had no cases.
+
+Of the measured projects, \textbf{1,164 (17.8\%)} had at least one newly
+unreachable pattern. The benchmark recorded that 185 of those had findings
+in their own code, including 38 that also had findings in dependencies,
+while the remaining 979 had them only in dependencies. Across all projects
+we found 454 source locations in project-owned code and 352 in
+dependencies. \Cref{fig:benchmark-findings} shows both breakdowns.
 
 \begin{figure}[htbp]
   \centering
-  \vspace*{0.6\baselineskip}
   \begin{tikzpicture}[
     heading/.style={anchor=south west, inner sep=0pt, font=\small\bfseries,
       text=gleamaubergine},
@@ -568,8 +583,28 @@ dependencies.
     axis/.style={draw=gleamaubergine, line width=0.4pt},
     grid/.style={draw=gleamaubergine!20, line width=0.3pt},
   ]
-    \begin{scope}[x=0.009cm]
+    \begin{scope}[x=0.0045cm]
       \node[heading] at (0,0.55) {(a) Affected projects};
+      \foreach \tick in {0,200,...,1000} {
+        \draw[grid] (\tick,-1.85) -- (\tick,0.27);
+        \draw[axis] (\tick,-1.85) -- (\tick,-1.92);
+        \node[tick label] at (\tick,-1.92) {\tick};
+      }
+      \draw[axis] (0,0.27) -- (0,-1.85) -- (1000,-1.85);
+      \foreach \position/\category/\value in {
+        0/Own code only/147,
+        -0.7/Dependencies only/979,
+        -1.4/Both/38%
+      } {
+        \node[category] at (0,\position) {\category};
+        \draw[bar] (0,{\position-0.15}) rectangle (\value,{\position+0.15});
+        \node[bar label] at (\value,\position) {\value};
+      }
+      \node[font=\small] at (500,-2.62) {Number of projects};
+    \end{scope}
+
+    \begin{scope}[xshift=8.5cm, x=0.009cm]
+      \node[heading] at (0,0.55) {(b) Source locations};
       \foreach \tick in {0,100,...,500} {
         \draw[grid] (\tick,-1.85) -- (\tick,0.27);
         \draw[axis] (\tick,-1.85) -- (\tick,-1.92);
@@ -577,59 +612,38 @@ dependencies.
       }
       \draw[axis] (0,0.27) -- (0,-1.85) -- (500,-1.85);
       \foreach \position/\category/\value in {
-        0/Own code only/81,
-        -0.7/Dependencies only/476,
-        -1.4/Both/18%
+        0/Project-owned code/454,
+        -0.7/Dependencies/352%
       } {
         \node[category] at (0,\position) {\category};
         \draw[bar] (0,{\position-0.15}) rectangle (\value,{\position+0.15});
         \node[bar label] at (\value,\position) {\value};
       }
-      \node[font=\small] at (250,-2.62) {Number of projects};
-    \end{scope}
-
-    \begin{scope}[xshift=8.5cm, x=0.018cm]
-      \node[heading] at (0,0.55) {(b) Unique pinned locations};
-      \foreach \tick in {0,50,...,250} {
-        \draw[grid] (\tick,-1.85) -- (\tick,0.27);
-        \draw[axis] (\tick,-1.85) -- (\tick,-1.92);
-        \node[tick label] at (\tick,-1.92) {\tick};
-      }
-      \draw[axis] (0,0.27) -- (0,-1.85) -- (250,-1.85);
-      \foreach \position/\category/\value in {
-        0/Project-owned code/217,
-        -0.7/Dependencies/49%
-      } {
-        \node[category] at (0,\position) {\category};
-        \draw[bar] (0,{\position-0.15}) rectangle (\value,{\position+0.15});
-        \node[bar label] at (\value,\position) {\value};
-      }
-      \node[font=\small] at (125,-2.62) {Number of locations};
+      \node[font=\small] at (250,-2.62) {Number of locations};
     \end{scope}
   \end{tikzpicture}
-  \par\vspace*{0.6\baselineskip}
+  \caption{Repositories with newly unreachable patterns and source locations
+  where those patterns were found.}
+  \label{fig:benchmark-findings}
 \end{figure}
 
 Most case expressions stay the same. The analysis finds a pattern that
-can be removed in about one in 3,500 cases (716 of 2,503,800). When it
+can be removed in about one in 3,122 cases (1,716 of 5,357,205). When it
 does, it flags about a third of that case's alternatives for removal,
-on average (31.53\%).
+on average (34.39\%).
 
-Case-weighted APR gives every case one vote. Project-weighted APR
-averages each project's APR, giving every project one vote. A project
-with thousands of cases has the same influence on that average as a
-small one. Either way, the overall reduction is below 0.01\%.
+The overall case-weighted APR is 0.01102\%, and the overall project-weighted
+APR is 0.00724\%. \Cref{fig:apr-by-source} gives the counts and APR values
+for project-owned code and dependencies.
 
-Of the 3,618 projects, 3,252 had cases in both their own code and
-their dependencies. Another 88 had cases only in their own code, and
-278 had cases only in their dependencies. The project-owned average
-therefore uses 3,340 projects, the dependency average uses 3,530,
-and the overall average uses all 3,618.
+Of the 6,527 projects, 5,902 had cases in both their own code and
+their dependencies. Another 159 had cases only in their own code, and
+466 had cases only in their dependencies. The project-owned average
+therefore uses 6,061 projects, the dependency average uses 6,368,
+and the overall average uses all 6,527.
 
-\begin{table}[htbp]
+\begin{figure}[htbp]
   \centering
-  \label{tab:remote-apr-by-source}
-  \medskip
   \begin{tabular}{@{}lrrrrrr@{}}
     \toprule
     Source & \shortstack[r]{Indexed\\cases} & \shortstack[r]{Indexed\\patterns}
@@ -638,30 +652,32 @@ and the overall average uses all 3,618.
       & \shortstack[r]{Case-weighted\\APR}
       & \shortstack[r]{Project-weighted\\APR} \\
     \midrule
-    Project-owned code & 305,578 & 924,506 & 199 & 217 & 0.02469\% & 0.03586\% \\
-    Dependencies & 2,198,222 & 7,432,006 & 517 & 517 & 0.00684\% & 0.00436\% \\
+    Project-owned code & 585,815 & 1,766,389 & 426 & 454 & 0.02813\% & 0.02731\% \\
+    Dependencies & 4,771,390 & 16,482,893 & 1,290 & 1,359 & 0.00891\% & 0.00550\% \\
     \midrule
-    All indexed code & 2,503,800 & 8,356,512 & 716 & 734 & 0.00902\% & 0.00627\% \\
+    All indexed code & 5,357,205 & 18,249,282 & 1,716 & 1,813 & 0.01102\% & 0.00724\% \\
     \bottomrule
   \end{tabular}
-\end{table}
+  \caption{Indexed cases, newly unreachable patterns, and average pattern
+  reduction by source.}
+  \label{fig:apr-by-source}
+\end{figure}
 
-\begin{samepage}
-The 734 occurrences of newly unreachable patterns were distributed across
-266 unique pinned locations. The width of each band shows how many
-pinned locations it represents.
+The 1,813 occurrences of newly unreachable patterns were distributed across
+806 source locations. In \Cref{fig:finding-source-locations}, each band's
+width shows how many locations it represents.
 
-\begin{center}
-  \vspace*{0.6\baselineskip}
+\begin{figure}[htbp]
+  \centering
   \begin{tikzpicture}[
-    x=0.96cm, y=0.016cm,
+    x=0.96cm, y=0.0058cm,
     heading/.style={anchor=south west, inner sep=0pt, font=\small\bfseries,
       text=gleamaubergine},
     input/.style={anchor=east, font=\footnotesize, inner sep=2pt},
     output/.style={anchor=west, font=\footnotesize, inner sep=2pt},
   ]
     % A band has the same width at both ends. Coordinates use one
-    % vertical unit per pinned location, so the two splits are conserved.
+    % vertical unit per source location, so the two splits are conserved.
     \newcommand{\SankeyBand}[6]{%
       \pgfmathsetmacro{\bend}{0.45*(#2-#1)}
       \fill[#6] (#1,#3)
@@ -671,74 +687,132 @@ pinned locations it represents.
         .. (#1,{#3-#5}) -- cycle;
     }
 
-    \SankeyBand{3.62}{13.10}{0}{-7}{199}{black!16}
-    \SankeyBand{3.62}{8.30}{-199}{-241}{18}{gleampink!65}
-    \SankeyBand{3.62}{8.30}{-238}{-259}{20}{gleampink}
-    \SankeyBand{3.62}{13.10}{-279}{-299}{29}{black!16}
-    \SankeyBand{8.44}{13.10}{-241}{-220}{1}{gleamaubergine}
-    \SankeyBand{8.44}{13.10}{-242}{-246}{37}{gleampink!55}
+    \SankeyBand{3.62}{13.10}{0}{-10}{413}{black!16}
+    \SankeyBand{3.62}{8.30}{-413}{-527}{41}{gleampink!65}
+    \SankeyBand{3.62}{8.30}{-527}{-568}{21}{gleampink}
+    \SankeyBand{3.62}{8.30}{-621}{-589}{2}{gleampink!65}
+    \SankeyBand{3.62}{13.10}{-623}{-705}{329}{black!16}
+    \SankeyBand{8.44}{13.10}{-527}{-496}{1}{gleamaubergine}
+    \SankeyBand{8.44}{13.10}{-528}{-569}{63}{gleampink!55}
 
-    \fill[black!58] (3.48,0) rectangle (3.62,-217);
-    \fill[gleamaubergine] (3.48,-238) rectangle (3.62,-258);
-    \fill[black!58] (3.48,-279) rectangle (3.62,-308);
-    \fill[gleamaubergine] (8.30,-241) rectangle (8.44,-279);
-    \fill[black!58] (13.10,-7) rectangle (13.24,-206);
-    \fill[gleamaubergine] (13.10,-220) rectangle (13.24,-221);
-    \fill[gleampink!65!gleamaubergine] (13.10,-246) rectangle (13.24,-283);
-    \fill[black!58] (13.10,-299) rectangle (13.24,-328);
+    \fill[black!58] (3.48,0) rectangle (3.62,-454);
+    \fill[gleamaubergine] (3.48,-527) rectangle (3.62,-548);
+    \fill[black!58] (3.48,-621) rectangle (3.62,-952);
+    \fill[gleamaubergine] (8.30,-527) rectangle (8.44,-591);
+    \fill[black!58] (13.10,-10) rectangle (13.24,-423);
+    \fill[gleamaubergine] (13.10,-496) rectangle (13.24,-497);
+    \fill[gleampink!65!gleamaubergine] (13.10,-569) rectangle (13.24,-632);
+    \fill[black!58] (13.10,-705) rectangle (13.24,-1034);
 
-    \node[heading] at (3.48,16) {266 pinned locations};
-    \node[heading] at (13.10,16) {229 distinct sites};
-    \node[input] at (3.40,-108.5)
-      {\shortstack[r]{\textbf{Project-owned code}\\217 occurrences, 217 locations}};
-    \node[input] at (3.40,-248)
-      {\shortstack[r]{\textbf{Mist dependency}\\475 occurrences, 20 locations}};
-    \node[input] at (3.40,-293.5)
-      {\shortstack[r]{\textbf{Other dependencies}\\42 occurrences, 29 locations}};
-    \node[above, font=\footnotesize\bfseries, text=gleamaubergine, inner sep=2pt]
-      at (8.37,-233) {38 copies of Mist's fallback};
-    \node[output] at (13.31,-106.5) {199 other project-owned sites};
-    \node[output] at (13.31,-220.5) {1 Mist fallback site};
-    \node[output, text=black!70] at (13.31,-264.5) {37 duplicate locations grouped};
-    \node[output] at (13.31,-313.5) {29 sites in other dependencies};
+    \node[heading] at (3.48,24) {806 source locations};
+    \node[heading] at (13.10,24) {743 distinct sites};
+    \node[input] at (3.40,-227) {\shortstack[r]{\textbf{Project-owned code}\\454 occurrences, 454 locations}};
+    \node[input] at (3.40,-537.5) {\shortstack[r]{\textbf{Mist dependency}\\990 occurrences, 21 locations}};
+    \node[input] at (3.40,-786.5) {\shortstack[r]{\textbf{Other dependencies}\\369 occurrences, 331 locations}};
+    \node[above,font=\footnotesize\bfseries,text=gleamaubergine] at (8.37,-515) {64 copies of Mist's fallback};
+    \node[output] at (13.31,-216.5) {413 other project-owned sites};
+    \node[output] at (13.31,-496.5) {1 Mist fallback site};
+    \node[output] at (13.31,-600.5) {63 duplicate locations grouped};
+    \node[output] at (13.31,-869.5) {329 other dependency sites};
   \end{tikzpicture}
-  \par\vspace*{0.6\baselineskip}
-\end{center}
+  \caption{Source locations before and after grouping copies of Mist's
+  unreachable fallback.}
+  \label{fig:finding-source-locations}
+\end{figure}
 
-Mist accounted for 475 findings across 471 repositories, representing
-91.9\% of dependency findings and 64.7\% of all occurrences. A repository
+Mist accounted for 990 findings across 970 repositories, representing
+72.8\% of dependency findings and 54.6\% of all occurrences. A repository
 could contribute more than one occurrence if multiple checked packages
 used Mist. The same unreachable wildcard fallback in Mist's HTTP
-response handler appeared at 20 pinned dependency locations and in
-18 copies stored in project-owned code. Counting that fallback once
-reduced the total from 266 pinned locations to 229 distinct sites.
-\end{samepage}
+response handler appeared at 23 locations in dependency code and in
+41 copies stored in project-owned code. Counting that fallback once
+reduced the total from 806 source locations to 743 distinct sites.
 
-\subsection{Compiler timing}
+For dependencies other than Mist, grouping repeated occurrences at the
+same source location reduced the count from 369 to 331. Two of those
+locations contained copies of Mist's fallback and were counted with it,
+leaving 329 other dependency sites.
 
-From all the projects with newly unreachable patterns we identified 580
-packages and calculated how many seconds the analysis check added and
-divided its check time by the baseline time. Each package was checked
-twice on the same source and dependencies, once with the baseline compiler
-and once with the analysis compiler.
-The median difference was +0.68 seconds corresponding to a 4.3\% increase.
+\subsection{Compiler benchmarks}
+
+We started with the 6,527 projects with complete APR measurements. We
+included each package where the analysis found at least one newly
+unreachable pattern in its own code or a dependency, both compiler checks
+passed on the same inputs, and both checks reported a time. This yielded
+1,185 packages across 1,164 projects.
+
+For each package, we calculated how many seconds the analysis check added
+and divided its check time by the baseline time.
+The median paired difference was +0.79 seconds. The median paired time
+ratio was 1.042, a 4.2\% increase.
 These measurements include dependency compilation. We used debug builds
 for the compilers, ran the baseline first, and ran multiple benchmark
 workers on the same server.
 
 \begin{table}[htbp]
   \centering
-  \medskip
   \begin{tabular}{@{}lrrr@{}}
     \toprule
     Indexed cases per package & Packages & Median time difference (s)
       & Median time ratio \\
     \midrule
-    0--499 & 31 & \(+0.12\) & \(1.030\times\) \\
-    500--999 & 265 & \(+0.33\) & \(1.019\times\) \\
-    1,000 or more & 284 & \(+1.16\) & \(1.066\times\) \\
+    0--499 & 45 & \(+0.05\) & \(1.012\times\) \\
+    500--999 & 536 & \(+0.45\) & \(1.022\times\) \\
+    1,000 or more & 604 & \(+1.14\) & \(1.069\times\) \\
     \midrule
-    All packages & 580 & \(+0.68\) & \(1.043\times\) \\
+    All packages & 1,185 & \(+0.79\) & \(1.042\times\) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{samepage}
+We measured the size change after removing one newly unreachable
+alternative and rebuilding with the analysis compiler.
+The totals cover 1,177 of 1,185 packages and include repeated dependency
+edits. The remaining eight packages failed.
+
+\noindent\makebox[\linewidth][c]{%
+  \small
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Output & Packages & Net change (lines) & Net change (bytes) \\
+    \midrule
+    Gleam source & 1,177 & \(-1{,}232\) & \(-65{,}248\) \\
+    Generated Erlang & 932 & \(-9{,}159\) & \(-417{,}930\) \\
+    Compiled BEAM & 932 & \textemdash & \(-229{,}688\) \\
+    Generated JavaScript & 245 & \(+194\) & \(+4{,}533\) \\
+    \bottomrule
+  \end{tabular}%
+}
+\end{samepage}
+
+\subsubsection{Sensitivity to the widening limit}
+\label{sec:widening-limit-benchmark}
+
+We evaluated limits of 64, 128, and 256 patterns across all 6,527 measured
+repository snapshots. The evaluation covered 8,063 distinct packages.
+Packages with identical contents and dependencies shared a result.
+
+We checked each distinct package at the default limit of 64 using pinned
+source and verified dependencies. A package advanced to the next limit
+only if it triggered widening at the current limit. \Cref{tab:widening-limits}
+shows the coverage at each limit. Across the 5,357,205 indexed cases in the
+full measured cohort, the higher limits added zero unreachable-pattern
+warnings and removed zero existing warnings.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Widening checks and changes in unreachable-pattern warnings
+  relative to the default limit of 64.}
+  \label{tab:widening-limits}
+  \begin{tabular}{@{}rrrrr@{}}
+    \toprule
+    Limit (patterns) & Distinct inputs checked & Package instances covered
+      & Warnings added & Warnings removed \\
+    \midrule
+    64 & 8,063 & 9,104 & \textemdash & \textemdash \\
+    128 & 7,659 & 8,676 & 0 & 0 \\
+    256 & 3,494 & 3,875 & 0 & 0 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -753,13 +827,15 @@ restriction comes from and which pattern it makes unreachable.
 \subsubsection{Glendix tracks a list element across matches}
 
 Glendix extracts a property type from a list of editor fields. The
-first arm handles every list whose second element is a \texttt{SelectField}.
+first arm in \Cref{fig:glendix-snippet} handles every list whose second
+element is a \texttt{SelectField}.
 When the third arm binds that element as \texttt{second}, the analysis
 carries over the exclusion from the first arm. The inner case therefore
 covers every possible value of \texttt{second} with the four other field
 constructors.
 
-\begin{lstlisting}
+\begin{figure}[htbp]
+\begin{lstlisting}[aboveskip=0pt,belowskip=0pt]
 let prop_type = case fields {
   [_, ui.SelectField(_, t), ..] -> t
   [] | [_] -> "?"
@@ -771,6 +847,9 @@ let prop_type = case fields {
     }
 }
 \end{lstlisting}
+\caption{Glendix's match on the second editor field.}
+\label{fig:glendix-snippet}
+\end{figure}
 
 \subsubsection{Glimpse tracks the operator through two callbacks}
 
@@ -778,10 +857,11 @@ Glimpse handles the pipe operator before typechecking the operands of
 ordinary binary expressions. The remaining branch typechecks each
 operand and uses \lstinline|use| with \texttt{result.try} to propagate
 errors. The analysis retains the exclusion of \texttt{glance.Pipe}
-inside both callbacks. The second pipe pattern appears 110 lines after
-the first, at the end of a case with 23 alternatives.
+inside both callbacks. The second pipe pattern in \Cref{fig:glimpse-snippet}
+appears 110 lines after the first, at the end of a case with 23 alternatives.
 
-\begin{lstlisting}
+\begin{figure}[htbp]
+\begin{lstlisting}[aboveskip=0pt,belowskip=0pt]
 case operator {
   glance.Pipe -> pipe(environment, store, left, right)
   _ -> {
@@ -796,6 +876,9 @@ case operator {
   }
 }
 \end{lstlisting}
+\caption{Glimpse's two matches on the binary operator.}
+\label{fig:glimpse-snippet}
+\end{figure}
 
 \subsubsection{Arc rules out one alternative of an or-pattern}
 
@@ -805,10 +888,12 @@ propagates \texttt{Error(EvaluationPending(..))} without caching a
 failure. The following \texttt{Error(err)} arm handles failures and
 inspects the error again. The analysis carries the exclusion of
 \texttt{EvaluationPending} from the outer \texttt{Error} pattern into
-\texttt{err}. This rules out one alternative of an or-pattern whose
-\texttt{NotInBundle} alternative still handles missing dependencies.
+\texttt{err}. This rules out one alternative of the or-pattern in
+\Cref{fig:arc-snippet}. The \texttt{NotInBundle} alternative still handles
+missing dependencies.
 
-\begin{lstlisting}
+\begin{figure}[htbp]
+\begin{lstlisting}[aboveskip=0pt,belowskip=0pt]
 case dep_result {
   Error(EvaluationPending(promise_data_ref: _) as err) -> #(state, Error(err))
   Error(err) -> {
@@ -823,6 +908,9 @@ case dep_result {
   // Success arm omitted.
 }
 \end{lstlisting}
+\caption{Arc's handling of pending and failed dependency evaluations.}
+\label{fig:arc-snippet}
+\end{figure}
 
 \subsubsection{SQLode proves a list is nonempty across nested cases}
 
@@ -833,10 +921,11 @@ catalog, and uses \texttt{result.try} to propagate any error before
 checking whether any columns were selected. When it matches
 \lstinline|ir_tables| again to pass the first table to
 \lstinline|resolve_select_columns|, the analysis still knows the list is
-nonempty. The redundant empty-list pattern appears 24 lines after the
-original empty-list arm.
+nonempty. The redundant empty-list pattern in \Cref{fig:sqlode-snippet}
+appears 24 lines after the original empty-list arm.
 
-\begin{lstlisting}
+\begin{figure}[htbp]
+\begin{lstlisting}[aboveskip=0pt,belowskip=0pt]
 case ir_tables {
   [] -> infer_columns_from_tokens(query_name, tokens, catalog)
   _ -> {
@@ -856,6 +945,9 @@ case ir_tables {
   }
 }
 \end{lstlisting}
+\caption{SQLode's nested matches on the list of tables.}
+\label{fig:sqlode-snippet}
+\end{figure}
 
 \subsubsection{Validation of the four edits}
 
