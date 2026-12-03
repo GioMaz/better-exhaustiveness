@@ -869,11 +869,10 @@ suites on the analysis compiler.
 \section{Reflection on AI Use}\label{ai-use}
 \subsection{Models Used and Tasks Delegated}
 
-We used Codex to generate examples of path-sensitive analysis, look for
-Gleam projects to evaluate, review benchmark code and help interpret
-the benchmark results. We count each user request and the Codex work it
-starts as one task. A task may involve several model calls and tool
-runs. A follow-up starts another task in the same conversation.
+We count each user request and the work it starts as one task; a
+follow-up is a new task in the same conversation. We used Codex to
+generate examples of path-sensitive analysis, find Gleam projects to
+evaluate, and review and interpret the benchmarks.
 
 \begin{table}[htbp]
   \centering
@@ -893,15 +892,31 @@ runs. A follow-up starts another task in the same conversation.
   \label{tab:codex-usage}
 \end{table}
 
+We used Claude Code to implement the analysis in the Gleam compiler:
+planning it from our theory, writing the abstract domain and constructor
+analysis, and debugging and testing it on real Gleam projects.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}llrrrr@{}}
+    \toprule
+    & Thinking & & Total & Avg. tokens & Thinking \\
+    Model & effort & Tasks & tokens & per task & tokens \\
+    \midrule
+    Claude Opus 5.5 & Medium & 54 & 42,791,063 & 792,427 & 108,417 \\
+    \midrule
+    Total & & 54 & 42,791,063 & 792,427 & 108,417 \\
+    \bottomrule
+  \end{tabular}
+  \label{tab:claude-code-usage}
+\end{table}
+
 \subsection{Validation of AI-Generated Code}
 
-We developed the analysis using a human-in-the-loop (HITL) approach. We first
-defined the theoretical foundations of our framework, then used the agents’
-planning capabilities to turn those foundations into implementation tasks.
-After the agents generated the code, we reviewed it in a workflow similar to
-pair programming, identifying potential errors and discussing them with the
-agents. Through successive rounds of review and revision, we refined the code
-and completed the implementation.
+We worked human-in-the-loop: we defined the theory, had the agents plan
+and write the code, then reviewed it with them, pair-programming style,
+until the implementation was complete.
 
 \clearpage
 \printbibliography[title=References]
